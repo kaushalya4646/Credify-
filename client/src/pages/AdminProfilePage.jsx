@@ -525,6 +525,7 @@ export default function AdminProfilePage() {
             <div className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
               <h3 className="font-medium text-slate-900 mb-1">
                 Role & permissions
+                <span title="Static example content; there is no system behind this yet." className="ml-2 align-middle inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">Example data</span>
               </h3>
               <p className="text-sm text-slate-500 mb-4">
                 What your admin role can do on the platform. Permissions are
@@ -562,6 +563,7 @@ export default function AdminProfilePage() {
             <div className="bg-white rounded-2xl border border-slate-200 p-6">
               <h3 className="font-medium text-slate-900 mb-1">
                 Recent activity
+                <span title="Static example content; there is no system behind this yet." className="ml-2 align-middle inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">Example data</span>
               </h3>
               <p className="text-sm text-slate-500 mb-4">
                 Your most recent admin actions.
