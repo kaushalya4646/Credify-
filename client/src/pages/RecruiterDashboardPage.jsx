@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -73,13 +74,18 @@ function RecruiterSidebar() {
   );
 }
 
-const jobs = [
-  { title: "Inventory Engineer", apps: 12, match: 70, status: "Available" },
-  { title: "Backend Engineer", apps: 145, match: 88, status: "Available" },
-  { title: "Frontend Engineer", apps: 26, match: 55, status: "Available" },
-  { title: "Backend Management", apps: 19, match: 32, status: "Available" },
-  { title: "Frontend Engineer", apps: 13, match: 22, status: "In process" },
-];
+function initials(name) {
+  return (name || "")
+    .split(/s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
 
 export default function RecruiterDashboardPage() {
   // which header dropdown is open: 'help' | 'notifications' | 'profile' | null
@@ -99,6 +105,35 @@ export default function RecruiterDashboardPage() {
   function toggleMenu(name) {
     setOpenMenu((m) => (m === name ? null : name));
   }
+
+  // Stats and name come from the same endpoint as the recruiter profile page.
+  const [profile, setProfile] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [recentSaved, setRecentSaved] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([
+      api.get("/api/recruiter/me/profile"),
+      api.get("/api/jobs/mine"),
+      api.get("/api/saved-candidates?sort=recentlySaved"),
+    ])
+      .then(([p, myJobs, saved]) => {
+        setProfile(p);
+        setJobs(myJobs || []);
+        setRecentSaved((saved?.candidates || []).slice(0, 3));
+      })
+      .catch((err) => {
+        console.error("Failed to load dashboard:", err);
+        setError(err.message || "Could not load your dashboard.");
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const now = new Date();
+  const activeJobs = jobs.filter((j) => j.status === "Active"); // already newest first
+  const displayName = profile?.name || "";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -242,10 +277,10 @@ export default function RecruiterDashboardPage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  MP
+                  {initials(displayName)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  M Perera
+                  {displayName}
                 </span>
                 <svg
                   viewBox="0 0 24 24"
@@ -285,122 +320,132 @@ export default function RecruiterDashboardPage() {
         </header>
 
         <main className="p-10 space-y-8">
-          <section>
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">
-              Overall recruiter status overview
-            </h2>
-            <div className="grid grid-cols-4 gap-6">
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <p className="text-sm text-slate-500 mb-2">Active jobs</p>
-                <p className="text-3xl font-bold text-slate-900">12</p>
-                <p className="text-xs text-green-700 font-semibold mt-2">
-                  ↑ 14.2%
-                </p>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <p className="text-sm text-slate-500 mb-2">Applications</p>
-                <p className="text-3xl font-bold text-slate-900">145</p>
-                <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-green-50 text-green-700 text-xs font-medium">
-                  ↑ 13.7%
-                </span>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <p className="text-sm text-slate-500 mb-2">
-                  Recommended candidates
-                </p>
-                <p className="text-3xl font-bold text-slate-900">28</p>
-                <p className="text-xs text-slate-500 mt-2">
-                  Top roles: Senior Frontend, Backend
-                </p>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-6">
-                <p className="text-sm text-slate-500 mb-2">Saved candidates</p>
-                <p className="text-3xl font-bold text-slate-900">35</p>
-                <div className="h-1.5 rounded-full bg-slate-100 mt-2">
-                  <div
-                    className="h-1.5 rounded-full bg-green-600"
-                    style={{ width: "90%" }}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
+          {loading && <p className="py-10 text-center text-sm text-slate-500">Loading your dashboard…</p>}
+          {!loading && error && <p className="py-10 text-center text-sm text-red-600">{error}</p>}
 
-          <section className="grid grid-cols-3 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-medium text-slate-900 mb-4">
-                Recommended candidates
-              </h3>
-              <div className="rounded-xl bg-blue-50 border border-blue-100 p-4 mb-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">
-                    Danee Smith
-                  </span>
-                  <span className="font-bold text-slate-900">92%</span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Senior Frontend Engineer
-                </p>
-              </div>
-              <div className="rounded-xl bg-white border border-slate-200 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">
-                    Kavindu Silva
-                  </span>
-                  <span className="font-bold text-slate-900">88%</span>
-                </div>
-                <p className="text-xs text-slate-500">Backend Engineer</p>
-              </div>
-            </div>
-
-            <div className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-medium text-slate-900 mb-4">
-                Active job vacancies
-              </h3>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-slate-500 text-xs">
-                    <th className="pb-2 font-semibold">Job title</th>
-                    <th className="pb-2 font-semibold">Applications</th>
-                    <th className="pb-2 font-semibold">Skills</th>
-                    <th className="pb-2 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {jobs.map((job) => (
-                    <tr
-                      key={job.title + job.status}
-                      className="border-t border-slate-100"
-                    >
-                      <td className="py-3 font-semibold text-slate-900">
-                        {job.title}
-                      </td>
-                      <td className="text-slate-600">{job.apps}</td>
-                      <td>
-                        <div className="h-1.5 w-24 rounded-full bg-slate-100">
-                          <div
-                            className="h-1.5 rounded-full bg-green-600"
-                            style={{ width: `${job.match}%` }}
-                          />
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            job.status === "Available"
-                              ? "bg-green-50 text-green-700"
-                              : "bg-amber-50 text-amber-700"
-                          }`}
-                        >
-                          {job.status}
-                        </span>
-                      </td>
-                    </tr>
+          {!loading && !error && profile && (
+            <>
+              <section>
+                <h2 className="text-lg font-semibold text-slate-900 mb-4">
+                  Overall recruiter status overview
+                </h2>
+                <div className="grid grid-cols-4 gap-6">
+                  {[
+                    ["Active jobs", profile.stats.activeJobs, "Open job postings"],
+                    ["Applications received", profile.stats.applicationsReceived, "Across all your jobs"],
+                    ["Saved candidates", profile.stats.savedCandidates, "In your saved list"],
+                    ["Candidates contacted", profile.stats.candidatesContacted, "Emailed from Credify"],
+                  ].map(([label, value, sub]) => (
+                    <div key={label} className="bg-white rounded-2xl border border-slate-200 p-6">
+                      <p className="text-sm text-slate-500 mb-2">{label}</p>
+                      <p className="text-3xl font-bold text-slate-900">{value}</p>
+                      <p className="text-xs text-slate-500 mt-2">{sub}</p>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-3 gap-6">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-medium text-slate-900">Recently saved candidates</h3>
+                    <Link to="/recruiter/saved-candidates" className="text-xs font-semibold text-primary hover:underline">
+                      View all
+                    </Link>
+                  </div>
+                  {recentSaved.length === 0 ? (
+                    <div className="text-sm text-slate-500 space-y-2">
+                      <p>You haven't saved any candidates yet.</p>
+                      <Link to="/recruiter/find-candidates" className="font-semibold text-primary hover:underline">
+                        Find candidates
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {recentSaved.map((c, i) => (
+                        <Link
+                          key={c.candidateUserId}
+                          to={`/recruiter/candidates/${c.candidateUserId}`}
+                          data-saved-id={c.candidateUserId}
+                          className={`block rounded-xl p-4 border ${i === 0 ? "bg-blue-50 border-blue-100" : "bg-white border-slate-200"} hover:border-primary`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">{c.user.name}</span>
+                            {/* Only when there is a real match (matching on, candidate has a role). */}
+                            {"match" in c && c.match != null && (
+                              <span className="font-bold text-slate-900">{c.match}%</span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            {c.targetCareerRole?.name || "No target role selected"}
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-medium text-slate-900">Active job vacancies</h3>
+                    <Link to="/recruiter/jobs" className="text-xs font-semibold text-primary hover:underline">
+                      Manage all jobs
+                    </Link>
+                  </div>
+                  {activeJobs.length === 0 ? (
+                    <div className="text-sm text-slate-500 space-y-2">
+                      <p>You have no active job postings.</p>
+                      <Link to="/recruiter/jobs/create" className="font-semibold text-primary hover:underline">
+                        Create a job
+                      </Link>
+                    </div>
+                  ) : (
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-slate-500 text-xs">
+                          <th className="pb-2 font-semibold">Job title</th>
+                          <th className="pb-2 font-semibold">Applications</th>
+                          <th className="pb-2 font-semibold">Skills</th>
+                          <th className="pb-2 font-semibold">Deadline</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeJobs.map((job) => {
+                          const expired = new Date(job.deadline) <= now;
+                          return (
+                            <tr key={job.id} data-job-id={job.id} className="border-t border-slate-100 align-top">
+                              <td className="py-3 pr-3 font-semibold text-slate-900">{job.title}</td>
+                              <td className="py-3 pr-3 text-slate-600">{job.applicationsCount}</td>
+                              <td className="py-3 pr-3">
+                                {job.skills.length === 0 ? (
+                                  <span className="text-xs text-slate-400">None listed</span>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1">
+                                    {job.skills.slice(0, 3).map((s) => (
+                                      <span key={s.skillId} className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium text-slate-600">
+                                        {s.name}
+                                      </span>
+                                    ))}
+                                    {job.skills.length > 3 && (
+                                      <span className="text-[11px] text-slate-500">+{job.skills.length - 3} more</span>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                              <td className={`py-3 ${expired ? "text-red-600" : "text-slate-600"}`}>
+                                {formatDate(job.deadline)}
+                                {expired && <span className="block text-xs">Deadline passed</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
         </main>
       </div>
     </div>
