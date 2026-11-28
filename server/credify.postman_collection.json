@@ -146,6 +146,20 @@
             "url": "{{baseUrl}}/api/auth/me",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }
           }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/change-password",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"currentPassword\": \"test1234\", \"newPassword\": \"newpass1234\"}"
+            },
+            "description": "Warning: this really changes the password; the old one stops working. Change it back to test1234 to keep the login requests working.\n\nWorks for any signed-in role (swap the token). The new password must be at least 8 characters; a wrong current password returns 401."
+          }
         }
       ]
     },
@@ -542,6 +556,108 @@
       ]
     },
     {
+      "name": "Candidate Self-Service",
+      "item": [
+        {
+          "name": "Get My Profile (candidate)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/candidates/me",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "The signed-in candidate's own profile, including projects and certifications."
+          }
+        },
+        {
+          "name": "Update My Profile (candidate)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/candidates/me",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Candidate Test\", \"bio\": \"Backend developer focused on Node.js APIs.\", \"experienceYears\": 2, \"visibility\": \"public\"}"
+            },
+            "description": "Warning: changes the candidate's real profile (visibility: \"private\" hides it from recruiters).\n\nUpdates only the fields sent: name, bio, education, links, careerInterests, technicalSkills, experienceYears (0-80 or null), visibility (public|private). An empty string clears a text field."
+          }
+        },
+        {
+          "name": "Add Project (candidate)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/candidates/me/projects",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Credify API\", \"link\": \"https://github.com/example/credify\"}"
+            },
+            "description": "Warning: adds a project to the candidate's profile.\n\nname is required, link is optional. The response's id is REPLACE_PROJECT_ID below."
+          }
+        },
+        {
+          "name": "Update Project (candidate)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/candidates/me/projects/REPLACE_PROJECT_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Credify API v2\", \"link\": \"https://github.com/example/credify\"}"
+            },
+            "description": "Warning: changes a project on the candidate's profile.\n\nOnly the candidate's own projects can be changed."
+          }
+        },
+        {
+          "name": "Delete Project (candidate)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/candidates/me/projects/REPLACE_PROJECT_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Warning: permanently deletes the project from the candidate's profile."
+          }
+        },
+        {
+          "name": "Add Certification (candidate)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/candidates/me/certifications",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"AWS Certified Cloud Practitioner\"}"
+            },
+            "description": "Warning: adds a certification to the candidate's profile.\n\nname is required. The response's id is REPLACE_CERTIFICATION_ID below."
+          }
+        },
+        {
+          "name": "Update Certification (candidate)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/candidates/me/certifications/REPLACE_CERTIFICATION_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"AWS Certified Solutions Architect\"}"
+            },
+            "description": "Warning: changes a certification on the candidate's profile.\n\nOnly the candidate's own certifications can be changed."
+          }
+        },
+        {
+          "name": "Delete Certification (candidate)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/candidates/me/certifications/REPLACE_CERTIFICATION_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Warning: permanently deletes the certification from the candidate's profile."
+          }
+        }
+      ]
+    },
+    {
       "name": "Recruiter",
       "item": [
         {
@@ -584,6 +700,29 @@
             "url": "{{baseUrl}}/api/recruiter/candidates/REPLACE_USER_ID",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
             "description": "The id is the candidate's user id (user.id in search results), not the profile id."
+          }
+        },
+        {
+          "name": "Get My Profile (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/recruiter/me/profile",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "The signed-in recruiter's name, login email, job and company fields, and stats: activeJobs, savedCandidates, candidatesContacted, applicationsReceived."
+          }
+        },
+        {
+          "name": "Update My Profile (recruiter)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/recruiter/me/profile",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Recruiter Test\", \"jobTitle\": \"Talent Lead\", \"companyName\": \"Acme Labs\", \"experienceYears\": 5}"
+            },
+            "description": "Warning: changes the recruiter's real profile.\n\nUpdates only the fields sent: name, jobTitle, phone, experienceYears (0-80 or null), location, companyName, industry, companySize, companyWebsite, companyLocation. An empty string clears a text field."
           }
         }
       ]
@@ -641,6 +780,267 @@
             "method": "DELETE",
             "url": "{{baseUrl}}/api/admin/users/REPLACE_USER_ID",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }
+          }
+        },
+        {
+          "name": "Get My Profile (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/me/profile",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "The signed-in admin's id, name, email, role and join date."
+          }
+        },
+        {
+          "name": "Update My Profile (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/me/profile",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Admin Test\"}"
+            },
+            "description": "Warning: changes the admin's real name.\n\nOnly the name can be changed; it can't be blank."
+          }
+        },
+        {
+          "name": "Dashboard (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/dashboard",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Platform-wide counts behind the Admin Dashboard page."
+          }
+        },
+        {
+          "name": "Reports (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/reports?range=30",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "range is 7, 14 or 30 days (default 30). Optional filters: userType (Candidate|Recruiter), careerRoleId, skillCategory. Rates are null when there's nothing to measure."
+          }
+        },
+        {
+          "name": "Get Settings (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/settings",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "The single platform settings row, created with defaults the first time it's read."
+          }
+        },
+        {
+          "name": "Update Settings (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/settings",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"maxAttempts\": 3, \"randomizeQuestions\": false}"
+            },
+            "description": "Warning: changes platform-wide settings immediately for everyone (e.g. platformDisabled: true signs out every non-admin; allowRegistration: false blocks sign-ups).\n\nUpdates only the fields sent; each is validated (e.g. maxAttempts 1-100, defaultPassingScore 0-100)."
+          }
+        },
+        {
+          "name": "List Feedback (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/feedback",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "All feedback, newest first, with the sender's name, email and role. Optional filters: category (one of the Feedback page's five) and rating (1-5), e.g. ?category=Bug%20report&rating=2."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "item": [
+        {
+          "name": "Public Settings",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/settings/public",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "The few flags non-admin pages need: platformName, skillRecommendations, careerRecommendations, candidateMatching. Any signed-in role."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "item": [
+        {
+          "name": "Browse Jobs (candidate)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs/browse?title=engineer&location=colombo",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Active jobs whose deadline hasn't passed. Optional title and location (matches city or country) filters. Candidates also get match % (left out when the job has no required/preferred skills or matching is off) and hasApplied."
+          }
+        },
+        {
+          "name": "List Open Jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Same list as Browse Jobs; also accepts separate city and country filters."
+          }
+        },
+        {
+          "name": "My Jobs (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs/mine",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Every job the recruiter posted, any status, newest first, with applicationsCount."
+          }
+        },
+        {
+          "name": "Create Job (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/jobs",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Backend Engineer\", \"description\": \"Build and maintain our Node.js APIs.\", \"employmentType\": \"full-time\", \"country\": \"Sri Lanka\", \"city\": \"Colombo\", \"experienceRequired\": \"2 years\", \"currency\": \"LKR\", \"salaryLow\": 150000, \"salaryHigh\": 250000, \"deadline\": \"2027-06-30T23:59:59.000Z\", \"status\": \"Draft\", \"skills\": [{\"skillId\": \"REPLACE_SKILL_ID\", \"level\": \"required\"}]}"
+            },
+            "description": "Warning: creates a real job (status \"Active\" publishes it to candidates straight away; default is \"Draft\").\n\nRequired: title, description, employmentType (full-time|part-time), country, city, salaryLow <= salaryHigh, a future deadline. Each skill needs an Active skillId and a level (required|preferred|optional). The response's id is REPLACE_JOB_ID below."
+          }
+        },
+        {
+          "name": "Get Job by Id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "The owner and admins see any status; everyone else only while it's Active and before the deadline (404 otherwise). Candidates also get match % and their application."
+          }
+        },
+        {
+          "name": "Update Job (recruiter)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Senior Backend Engineer\", \"salaryHigh\": 300000, \"skills\": [{\"skillId\": \"REPLACE_SKILL_ID\", \"level\": \"required\"}]}"
+            },
+            "description": "Warning: changes the job, including for candidates if it's Active.\n\nOwner only (403 otherwise). Same validation as create; skills, if sent, replace the job's list. Status can't change here: use Publish or Close."
+          }
+        },
+        {
+          "name": "Publish Job (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID/publish",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: makes the job visible to candidates.\n\nOnly a Draft with a future deadline can be published (409 otherwise)."
+          }
+        },
+        {
+          "name": "Close Job (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID/close",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: closing is one-way; the job stops accepting applications and can't be reopened."
+          }
+        },
+        {
+          "name": "Delete Job (recruiter)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: permanently deletes the job.\n\nOnly Draft jobs can be deleted (409 otherwise); close an Active job instead."
+          }
+        },
+        {
+          "name": "Apply to Job (candidate)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID/apply",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Warning: submits a real application from the candidate.\n\n409 if the job is closed, past its deadline, or already applied to. Applying again after withdrawing reactivates the same application. The response's id is REPLACE_APPLICATION_ID below."
+          }
+        },
+        {
+          "name": "Withdraw Application (candidate)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/jobs/applications/REPLACE_APPLICATION_ID/withdraw",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Warning: withdraws the candidate's application.\n\nOnly the candidate's own application. It's kept with status Withdrawn, not deleted; withdrawing twice returns 409."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saved Candidates",
+      "item": [
+        {
+          "name": "List Saved Candidates (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/saved-candidates?sort=recentlySaved",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Returns { stats, candidates }. Filters: q, careerRole, skill, matchBucket (90+|80-89|70-79|below70, URL-encode the +), experienceBucket (0-1|2-3|4-5|5+), verification (verified|notVerified), dateSavedBucket (today|thisWeek|thisMonth). sort: recentlySaved|highestMatch|nameAsc."
+          }
+        },
+        {
+          "name": "Save Candidate (recruiter)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/saved-candidates/REPLACE_USER_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: adds the candidate to this recruiter's saved list.\n\nUses the candidate's user id. Saving twice is a no-op (200); only public candidate profiles can be saved."
+          }
+        },
+        {
+          "name": "Remove Saved Candidate (recruiter)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/saved-candidates/REPLACE_USER_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: removes the candidate from this recruiter's saved list (and their contacted date).\n\nA no-op if they weren't saved."
+          }
+        },
+        {
+          "name": "Mark Candidate Contacted (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/saved-candidates/REPLACE_USER_ID/contacted",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "Warning: sets the saved candidate's contactedAt to now.\n\nOnly for a candidate in this recruiter's saved list (404 otherwise)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Feedback",
+      "item": [
+        {
+          "name": "Submit Feedback",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/feedback",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category\": \"Feature request\", \"rating\": 4, \"message\": \"It would help to export my verified skills as a PDF.\"}"
+            },
+            "description": "Warning: stores a real feedback entry that admins see on the Feedback page.\n\nAny signed-in role. category must be one of: General feedback, Bug report, Feature request, Assessment experience, Something else. rating is 1-5; message is required (max 5000 characters)."
           }
         }
       ]
