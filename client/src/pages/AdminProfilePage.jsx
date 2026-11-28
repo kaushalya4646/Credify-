@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -101,19 +102,23 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-// TODO (backend step): replace with the real signed-in admin's profile from the API.
-const initialProfile = {
-  name: "Admin User",
-  email: "admin@credify.app",
-  phone: "+94 71 234 5678",
-  role: "Super Admin",
-  department: "Platform Operations",
-  adminId: "ADM-00124",
-  joined: "12/01/2025",
-  lastLogin: "Today, 09:42 AM",
-};
+const MIN_PASSWORD_LENGTH = 8;
+const ROLE_LABELS = { ADMIN: "Admin", RECRUITER: "Recruiter", CANDIDATE: "Candidate" };
 
-// TODO (backend step): replace with the real role/permission matrix from the API.
+function initials(name) {
+  return (name || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+// Static: there's no permissions system behind this yet; it describes what admins can do.
 const initialPermissions = [
   { key: "users", label: "Manage users", description: "Create, suspend, edit and delete candidate, recruiter and admin accounts.", enabled: true },
   { key: "content", label: "Manage content", description: "Edit help center, privacy policy, terms of service, about us and feedback.", enabled: true },
@@ -123,7 +128,7 @@ const initialPermissions = [
   { key: "systemSettings", label: "Manage system settings", description: "Change platform-wide configuration, security and danger-zone actions.", enabled: false },
 ];
 
-// TODO (backend step): replace with the real admin activity/audit log from the API.
+// Static: there's no audit log behind this yet.
 const initialActivityLog = [
   { id: 1, action: "Suspended account", detail: "Suspended recruiter account rajnazeer@gmail.com", time: "Today, 10:12 AM" },
   { id: 2, action: "Published assessment", detail: "Published \"Java Programming\" assessment", time: "Yesterday, 4:05 PM" },
@@ -133,22 +138,23 @@ const initialActivityLog = [
 ];
 
 export default function AdminProfilePage() {
-  const [profile, setProfile] = useState(initialProfile);
+  const [profile, setProfile] = useState(null); // { id, name, email, role, createdAt }
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
-  const [profileDraft, setProfileDraft] = useState(initialProfile);
+  const [nameDraft, setNameDraft] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [permissions] = useState(initialPermissions);
   const [activityLog] = useState(initialActivityLog);
 
   const [changingPassword, setChangingPassword] = useState(false);
-  const [passwordForm, setPasswordForm] = useState({
-    current: "",
-    next: "",
-    confirm: "",
-  });
+  const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
   const [passwordError, setPasswordError] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
 
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
+  const [twoFactorMessage, setTwoFactorMessage] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
 
   // header dropdown state: 'help' | 'notifications' | 'profile' | null
@@ -169,51 +175,80 @@ export default function AdminProfilePage() {
     setOpenMenu((m) => (m === name ? null : name));
   }
 
+  useEffect(() => {
+    api
+      .get("/api/admin/me/profile")
+      .then(setProfile)
+      .catch((err) => {
+        console.error("Failed to load profile:", err);
+        setLoadError(err.message || "Could not load your profile.");
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
   function flashSaved(message) {
     setSavedMessage(message);
     setTimeout(() => setSavedMessage(""), 3000);
   }
 
-  // ---- Edit profile ----
+  // ---- Edit profile (name only; the email is the sign-in email) ----
   function openEditProfile() {
-    setProfileDraft(profile);
+    setNameDraft(profile.name);
+    setProfileError("");
     setEditingProfile(true);
   }
 
-  function saveProfile(e) {
+  async function saveProfile(e) {
     e.preventDefault();
-    // TODO (backend step): PATCH /api/admin/profile with profileDraft.
-    setProfile(profileDraft);
-    setEditingProfile(false);
-    flashSaved("Profile updated.");
+    if (!nameDraft.trim()) return setProfileError("Full name can't be empty.");
+    setSavingProfile(true);
+    try {
+      setProfile(await api.put("/api/admin/me/profile", { name: nameDraft }));
+      setEditingProfile(false);
+      flashSaved("Profile updated.");
+    } catch (err) {
+      setProfileError(err.message || "Could not save your profile.");
+    } finally {
+      setSavingProfile(false);
+    }
   }
 
-  // ---- Change password ----
+  // ---- Change password (same checks as the candidate and recruiter profiles) ----
   function openChangePassword() {
     setPasswordForm({ current: "", next: "", confirm: "" });
     setPasswordError("");
     setChangingPassword(true);
   }
 
-  function savePassword(e) {
+  async function savePassword(e) {
     e.preventDefault();
-    if (!passwordForm.current || !passwordForm.next || !passwordForm.confirm) {
-      setPasswordError("Please fill in all fields.");
-      return;
+    setPasswordError("");
+    if (!passwordForm.current) return setPasswordError("Enter your current password.");
+    if (passwordForm.next.length < MIN_PASSWORD_LENGTH) {
+      return setPasswordError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
     }
-    if (passwordForm.next !== passwordForm.confirm) {
-      setPasswordError("New password and confirmation do not match.");
-      return;
+    if (passwordForm.next !== passwordForm.confirm) return setPasswordError("The new passwords don't match.");
+    setSavingPassword(true);
+    try {
+      await api.post("/api/auth/change-password", {
+        currentPassword: passwordForm.current,
+        newPassword: passwordForm.next,
+      });
+      setChangingPassword(false);
+      flashSaved("Your password has been changed.");
+    } catch (err) {
+      setPasswordError(err.message || "Could not change your password.");
+    } finally {
+      setSavingPassword(false);
     }
-    // TODO (backend step): POST /api/admin/change-password with passwordForm.
-    setChangingPassword(false);
-    flashSaved("Password changed.");
   }
 
-  function toggleTwoFactor() {
-    // TODO (backend step): PATCH /api/admin/security with the new 2FA state.
-    setTwoFactorEnabled((v) => !v);
+  // No two-factor system exists yet, so this only says so.
+  function showTwoFactorUnavailable() {
+    setTwoFactorMessage("Two-factor authentication isn't available yet.");
   }
+
+  const displayName = profile?.name || "";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -350,10 +385,10 @@ export default function AdminProfilePage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  AU
+                  {initials(displayName)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  Admin User
+                  {displayName}
                 </span>
                 <svg
                   viewBox="0 0 24 24"
@@ -399,13 +434,17 @@ export default function AdminProfilePage() {
             </div>
           )}
 
+          {loading && <p className="py-10 text-center text-sm text-slate-500">Loading your profile…</p>}
+          {!loading && loadError && <p className="py-10 text-center text-sm text-red-600">{loadError}</p>}
+
+          {!loading && profile && (
           <div className="grid grid-cols-3 gap-6">
             {/* Identity card */}
-            <div className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
+            <section aria-label="Profile" className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-4">
                   <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-semibold text-primary">
-                    AU
+                    {initials(profile.name)}
                   </div>
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900">
@@ -413,7 +452,7 @@ export default function AdminProfilePage() {
                     </h2>
                     <p className="text-sm text-slate-500">{profile.email}</p>
                     <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-blue-50 text-primary text-xs font-semibold">
-                      {profile.role}
+                      {ROLE_LABELS[profile.role] || profile.role}
                     </span>
                   </div>
                 </div>
@@ -427,40 +466,22 @@ export default function AdminProfilePage() {
 
               <div className="grid grid-cols-2 gap-4 mt-6 pt-6 border-t border-slate-100">
                 <div>
-                  <p className="text-xs text-slate-500 mb-1">Admin ID</p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {profile.adminId}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Department</p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {profile.department}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Phone</p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {profile.phone}
+                  <p className="text-xs text-slate-500 mb-1">Account ID</p>
+                  <p className="text-sm font-medium text-slate-900 break-all">
+                    {profile.id}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 mb-1">Joined</p>
                   <p className="text-sm font-medium text-slate-900">
-                    {profile.joined}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Last login</p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {profile.lastLogin}
+                    {formatDate(profile.createdAt)}
                   </p>
                 </div>
               </div>
-            </div>
+            </section>
 
             {/* Account security */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+            <section aria-label="Account security" className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
               <h3 className="font-medium text-slate-900">Account security</h3>
               <button
                 onClick={openChangePassword}
@@ -468,30 +489,36 @@ export default function AdminProfilePage() {
               >
                 Change password
               </button>
-              <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Two-factor authentication
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Adds an extra step when signing in.
-                  </p>
+              <div className="border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">
+                      Two-factor authentication
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Not available yet.
+                    </p>
+                  </div>
+                  {/* Always shown off and greyed out: there's no 2FA system behind it. */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked="false"
+                    aria-disabled="true"
+                    aria-label="Two-factor authentication (not available)"
+                    onClick={showTwoFactorUnavailable}
+                    className="w-10 h-5.5 rounded-full relative bg-slate-200 opacity-60 cursor-not-allowed"
+                  >
+                    <span className="absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white" />
+                  </button>
                 </div>
-                <button
-                  onClick={toggleTwoFactor}
-                  className={`w-10 h-5.5 rounded-full relative transition-colors ${
-                    twoFactorEnabled ? "bg-green-600" : "bg-slate-300"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      twoFactorEnabled ? "translate-x-4.5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
+                {twoFactorMessage && (
+                  <p role="status" className="mt-2 text-xs text-slate-600">{twoFactorMessage}</p>
+                )}
               </div>
-            </div>
+            </section>
           </div>
+          )}
 
           <div className="grid grid-cols-3 gap-6">
             {/* Permissions */}
@@ -556,64 +583,35 @@ export default function AdminProfilePage() {
       {/* Edit profile modal */}
       {editingProfile && (
         <Modal title="Edit profile" onClose={() => setEditingProfile(false)}>
-          <form onSubmit={saveProfile} className="space-y-4">
+          <form onSubmit={saveProfile} noValidate className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="admin-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Full name
               </label>
               <input
-                value={profileDraft.name}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({ ...prev, name: e.target.value }))
-                }
+                id="admin-name"
+                value={nameDraft}
+                onChange={(e) => {
+                  setProfileError("");
+                  setNameDraft(e.target.value);
+                }}
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Email
-              </label>
-              <input
-                type="email"
-                value={profileDraft.email}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({ ...prev, email: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
+              <p className="block text-xs font-semibold text-slate-700 mb-1.5">Email</p>
+              <p className="px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-600">{profile.email}</p>
+              <p className="mt-1 text-xs text-slate-500">This is your sign-in email and can't be changed here.</p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Phone
-              </label>
-              <input
-                value={profileDraft.phone}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({ ...prev, phone: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Department
-              </label>
-              <input
-                value={profileDraft.department}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({
-                    ...prev,
-                    department: e.target.value,
-                  }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
+            {profileError && (
+              <p role="alert" className="text-sm text-red-600">{profileError}</p>
+            )}
             <button
               type="submit"
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+              disabled={savingProfile}
+              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
             >
-              Save changes
+              {savingProfile ? "Saving…" : "Save changes"}
             </button>
           </form>
         </Modal>
@@ -625,62 +623,41 @@ export default function AdminProfilePage() {
           title="Change password"
           onClose={() => setChangingPassword(false)}
         >
-          <form onSubmit={savePassword} className="space-y-4">
+          <form onSubmit={savePassword} noValidate className="space-y-4">
             {passwordError && (
-              <p className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2">
+              <p role="alert" className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2">
                 {passwordError}
               </p>
             )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Current password
-              </label>
-              <input
-                type="password"
-                value={passwordForm.current}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({
-                    ...prev,
-                    current: e.target.value,
-                  }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                New password
-              </label>
-              <input
-                type="password"
-                value={passwordForm.next}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({ ...prev, next: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Confirm new password
-              </label>
-              <input
-                type="password"
-                value={passwordForm.confirm}
-                onChange={(e) =>
-                  setPasswordForm((prev) => ({
-                    ...prev,
-                    confirm: e.target.value,
-                  }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
+            {[
+              ["current", "Current password", "current-password"],
+              ["next", "New password", "new-password"],
+              ["confirm", "Confirm new password", "new-password"],
+            ].map(([field, label, autoComplete]) => (
+              <div key={field}>
+                <label htmlFor={`pw-${field}`} className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {label}
+                </label>
+                <input
+                  id={`pw-${field}`}
+                  type="password"
+                  autoComplete={autoComplete}
+                  value={passwordForm[field]}
+                  onChange={(e) => {
+                    setPasswordError("");
+                    setPasswordForm((prev) => ({ ...prev, [field]: e.target.value }));
+                  }}
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+            ))}
+            <p className="text-xs text-slate-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
             <button
               type="submit"
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+              disabled={savingPassword}
+              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
             >
-              Update password
+              {savingPassword ? "Updating…" : "Update password"}
             </button>
           </form>
         </Modal>

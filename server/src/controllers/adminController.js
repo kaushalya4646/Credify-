@@ -412,7 +412,48 @@ async function getReports(req, res) {
   }
 }
 
+// The signed-in admin's own account. Admins have no profile table: everything
+// shown comes from the user record, and only the name is editable here.
+async function adminProfile(userId) {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, role: true, createdAt: true },
+  });
+}
+
+// GET /api/admin/me/profile
+async function getMyAdminProfile(req, res) {
+  try {
+    const profile = await adminProfile(req.user.userId);
+    if (!profile) return res.status(404).json({ error: "User not found." });
+    res.json(profile);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not load your profile." });
+  }
+}
+
+// PUT /api/admin/me/profile — { name }
+async function updateMyAdminProfile(req, res) {
+  try {
+    const { name } = req.body || {};
+    if (name === undefined) {
+      return res.status(400).json({ error: "Provide name." });
+    }
+    if (typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({ error: "name cannot be empty." });
+    }
+    await prisma.user.update({ where: { id: req.user.userId }, data: { name: name.trim() } });
+    res.json(await adminProfile(req.user.userId));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not update your profile." });
+  }
+}
+
 module.exports = {
+  getMyAdminProfile,
+  updateMyAdminProfile,
   getAllUsers,
   setUserActiveStatus,
   updateUser,

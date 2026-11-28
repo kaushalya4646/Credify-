@@ -7,6 +7,8 @@ const {
   deleteUser,
   getDashboard,
   getReports,
+  getMyAdminProfile,
+  updateMyAdminProfile,
 } = require("../controllers/adminController");
 const { getAdminSettings, updateAdminSettings } = require("../controllers/settingsController");
 const { listFeedback } = require("../controllers/feedbackController");
@@ -14,6 +16,8 @@ const { requireAuth, requireRole } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+router.get("/me/profile", requireAuth, requireRole("ADMIN"), getMyAdminProfile);
+router.put("/me/profile", requireAuth, requireRole("ADMIN"), updateMyAdminProfile);
 router.get("/dashboard", requireAuth, requireRole("ADMIN"), getDashboard);
 router.get("/reports", requireAuth, requireRole("ADMIN"), getReports);
 router.get("/settings", requireAuth, requireRole("ADMIN"), getAdminSettings);
