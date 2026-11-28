@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 
 const navItems = [
@@ -158,6 +160,7 @@ function ErrorText({ children }) {
 }
 
 export default function AdminAssessmentsPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const navigate = useNavigate();
   const [assessments, setAssessments] = useState([]);
   const [skills, setSkills] = useState([]);
@@ -539,10 +542,10 @@ export default function AdminAssessmentsPage() {
                   className="flex items-center gap-2"
                 >
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                    AU
+                    {userInitials(currentUser?.name)}
                   </div>
                   <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                    Admin User
+                    {currentUser?.name}
                   </span>
                   <svg
                     viewBox="0 0 24 24"

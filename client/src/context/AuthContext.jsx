@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 
 const AuthContext = createContext(null);
 
@@ -21,6 +21,18 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   }
 
+  // Merge changes (e.g. a new name from a profile page) into the signed-in user,
+  // so every header shows them without signing in again.
+  const updateUser = useCallback((changes) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...changes };
+      if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
+      localStorage.setItem("credify_user", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   function logout() {
     localStorage.removeItem("credify_token");
     localStorage.removeItem("credify_user");
@@ -28,7 +40,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

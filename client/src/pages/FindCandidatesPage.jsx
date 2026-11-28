@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 import SaveCandidateButton from "../components/SaveCandidateButton";
 
@@ -169,6 +171,7 @@ function MatchRing({ match }) {
 }
 
 export default function FindCandidatesPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const [searchText, setSearchText] = useState("");
   const [exploreOpen, setExploreOpen] = useState(false);
 
@@ -413,10 +416,10 @@ export default function FindCandidatesPage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  MP
+                  {userInitials(currentUser?.name)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  M Perera
+                  {currentUser?.name}
                 </span>
                 <svg
                   viewBox="0 0 24 24"

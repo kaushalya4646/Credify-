@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 
 const navItems = [
@@ -156,6 +158,7 @@ function experienceText(years) {
 }
 
 export default function SavedCandidatesPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const [searchText, setSearchText] = useState("");
   const [sort, setSort] = useState("recentlySaved");
   const [view, setView] = useState("card");
@@ -399,10 +402,10 @@ export default function SavedCandidatesPage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  MP
+                  {userInitials(currentUser?.name)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  M Perera
+                  {currentUser?.name}
                 </span>
                 <svg
                   viewBox="0 0 24 24"

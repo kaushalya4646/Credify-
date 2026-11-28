@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 
 const navItems = [
@@ -81,6 +83,7 @@ function formatDate(iso) {
 }
 
 export default function AdminFeedbackPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const [feedback, setFeedback] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -182,8 +185,8 @@ export default function AdminFeedbackPage() {
             </div>
             <div className="relative">
               <button onClick={() => toggleMenu("profile")} className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary">AU</div>
-                <span className="hidden text-sm font-medium text-gray-700 sm:block">Admin User</span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary">{userInitials(currentUser?.name)}</div>
+                <span className="hidden text-sm font-medium text-gray-700 sm:block">{currentUser?.name}</span>
                 <svg viewBox="0 0 24 24" className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>

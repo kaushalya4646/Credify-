@@ -2,6 +2,8 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useState, useRef, useEffect } from 'react'
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from '../api/client'
 import SaveCandidateButton from '../components/SaveCandidateButton'
 
@@ -94,6 +96,7 @@ function toHref(link) {
 }
 
 export default function CandidateProfileRecruiterViewPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const { id } = useParams()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -202,9 +205,9 @@ export default function CandidateProfileRecruiterViewPage() {
             <div className="relative">
               <button onClick={() => toggleMenu('profile')} className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  MP
+                  {userInitials(currentUser?.name)}
                 </div>
-                <span className="hidden text-sm font-medium text-gray-700 sm:block">M Perera</span>
+                <span className="hidden text-sm font-medium text-gray-700 sm:block">{currentUser?.name}</span>
                 <svg viewBox="0 0 24 24" className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>

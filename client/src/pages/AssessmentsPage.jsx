@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
+import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 
 const navItems = [
@@ -96,6 +98,7 @@ const notifications = [
 ];
 
 export default function AssessmentsPage() {
+  const { user: currentUser } = useAuth(); // for the header name
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [tab, setTab] = useState("All");
@@ -372,10 +375,10 @@ export default function AssessmentsPage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary">
-                  CS
+                  {userInitials(currentUser?.name)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  Chethina Sri
+                  {currentUser?.name}
                 </span>
                 <svg
                   viewBox="0 0 24 24"

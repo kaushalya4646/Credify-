@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
 
 const navItems = [
@@ -249,6 +250,12 @@ export default function AdminProfilePage() {
   }
 
   const displayName = profile?.name || "";
+  // Keep the signed-in user's name (used in every page header) in step with this profile.
+  const { updateUser } = useAuth();
+  const profileName = profile?.name;
+  useEffect(() => {
+    if (profileName) updateUser({ name: profileName });
+  }, [profileName, updateUser]);
 
   return (
     <div className="min-h-screen bg-slate-50">
