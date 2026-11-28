@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -99,6 +100,56 @@ function Modal({ title, onClose, children }) {
   );
 }
 
+const MIN_PASSWORD_LENGTH = 8;
+
+function emptyPasswordForm() {
+  return { currentPassword: "", newPassword: "", confirmPassword: "" };
+}
+
+// Which profile fields each edit modal covers.
+const MODAL_FIELDS = {
+  profile: ["name", "jobTitle", "companyName", "location"],
+  recruiterInfo: ["name", "jobTitle", "companyName", "phone", "location", "experienceYears"],
+  companyInfo: ["companyName", "industry", "companySize", "companyLocation", "companyWebsite"],
+};
+const MODAL_TITLES = {
+  profile: "Edit profile",
+  recruiterInfo: "Edit recruiter information",
+  companyInfo: "Edit company information",
+};
+const FIELD_LABELS = {
+  name: "Full name",
+  jobTitle: "Job title",
+  companyName: "Company",
+  location: "Location",
+  phone: "Phone",
+  experienceYears: "Experience (years)",
+  industry: "Industry",
+  companySize: "Company size",
+  companyLocation: "Company location",
+  companyWebsite: "Website",
+};
+const FIELD_PLACEHOLDERS = {
+  companySize: "e.g. 25–100 employees",
+  companyWebsite: "e.g. www.example.com",
+  experienceYears: "0–80",
+};
+const WIDE_FIELDS = ["experienceYears", "companyWebsite"];
+
+function initials(name) {
+  return (name || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
+}
+
+// Websites are stored as typed; add a scheme for the link if there isn't one.
+function websiteHref(url) {
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+
 export default function RecruiterProfilePage() {
   const [openModal, setOpenModal] = useState(null); // 'profile' | 'recruiterInfo' | 'companyInfo' | null
 
@@ -120,30 +171,99 @@ export default function RecruiterProfilePage() {
     setOpenMenu((m) => (m === name ? null : name));
   }
 
-  const [profile, setProfile] = useState({
-    name: "M Perera",
-    jobTitle: "IT Recruiter",
-    company: "TechVision Solutions",
-    location: "Colombo, Sri Lanka",
-  });
+  const [data, setData] = useState(null); // profile + stats from the API
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [form, setForm] = useState({});
+  const [modalError, setModalError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [passwordForm, setPasswordForm] = useState(emptyPasswordForm());
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
-  const [recruiterInfo, setRecruiterInfo] = useState({
-    fullName: "M Perera",
-    jobTitle: "IT Recruiter",
-    company: "TechVision Solutions",
-    email: "nethmi@techvision.lk",
-    phone: "+94 71 2345678",
-    location: "Colombo, Sri Lanka",
-    experience: "5 years in technology recruitment",
-  });
+  useEffect(() => {
+    api
+      .get("/api/recruiter/me/profile")
+      .then(setData)
+      .catch((err) => {
+        console.error("Failed to load profile:", err);
+        setLoadError(err.message || "Could not load your profile.");
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
-  const [companyInfo, setCompanyInfo] = useState({
-    companyName: "TechVision Solutions",
-    industry: "Information Technology",
-    size: "25–100 employees",
-    location: "Colombo, Sri Lanka",
-    website: "www.techvision.lk",
-  });
+  function openEditor(name) {
+    setForm(
+      Object.fromEntries(
+        MODAL_FIELDS[name].map((f) => [f, data[f] == null ? "" : String(data[f])]),
+      ),
+    );
+    setModalError("");
+    setOpenModal(name);
+  }
+
+  function updateForm(field, value) {
+    setModalError("");
+    setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  // Sends only the fields the open modal covers; "" clears a field.
+  async function saveModal(e) {
+    e.preventDefault();
+    const body = {};
+    for (const field of MODAL_FIELDS[openModal]) {
+      const value = form[field].trim();
+      if (field === "name" && !value) return setModalError("Full name can't be empty.");
+      if (field === "experienceYears") {
+        if (value === "") {
+          body.experienceYears = null;
+        } else {
+          const years = Number(value);
+          if (!Number.isInteger(years) || years < 0 || years > 80) {
+            return setModalError("Experience must be a whole number of years from 0 to 80.");
+          }
+          body.experienceYears = years;
+        }
+      } else {
+        body[field] = value;
+      }
+    }
+    setSaving(true);
+    try {
+      setData(await api.put("/api/recruiter/me/profile", body));
+      setOpenModal(null);
+    } catch (err) {
+      setModalError(err.message || "Could not save your changes.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Same checks as the candidate profile's password form.
+  async function changePassword(e) {
+    e.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+    const { currentPassword, newPassword, confirmPassword } = passwordForm;
+    if (!currentPassword) return setPasswordError("Enter your current password.");
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return setPasswordError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
+    if (newPassword !== confirmPassword) return setPasswordError("The new passwords don't match.");
+    setChangingPassword(true);
+    try {
+      await api.post("/api/auth/change-password", { currentPassword, newPassword });
+      setPasswordForm(emptyPasswordForm());
+      setPasswordSuccess("Your password has been changed.");
+    } catch (err) {
+      setPasswordError(err.message || "Could not change your password.");
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  const displayName = data?.name || "";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -280,10 +400,10 @@ export default function RecruiterProfilePage() {
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  MP
+                  {initials(displayName)}
                 </div>
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
-                  {profile.name}
+                  {displayName}
                 </span>
                 <svg
                   viewBox="0 0 24 24"
@@ -323,440 +443,221 @@ export default function RecruiterProfilePage() {
         </header>
 
         <main className="p-10 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-center justify-between">
-            <div className="flex items-center gap-5">
-              <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary">
-                MP
-              </div>
-              <div>
-                <div className="flex items-center gap-3 mb-1">
-                  <h2 className="text-2xl font-semibold text-slate-900">
-                    {profile.name}
-                  </h2>
-                  <span className="px-3 py-1 rounded-full bg-green-50 text-green-700 text-xs font-medium">
-                    ✓ Verified Profile
-                  </span>
-                </div>
-                <p className="text-slate-500">{profile.jobTitle}</p>
-                <p className="text-sm text-slate-500">
-                  {profile.company} · {profile.location}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setOpenModal("profile")}
-              className="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
-            >
-              Edit profile
-            </button>
-          </div>
+          {loading && <p className="py-10 text-center text-sm text-slate-500">Loading your profile…</p>}
+          {!loading && loadError && <p className="py-10 text-center text-sm text-red-600">{loadError}</p>}
 
-          <div className="grid grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-5">
-                <h3 className="font-medium text-slate-900">
-                  Recruiter information
-                </h3>
+          {!loading && data && (
+            <>
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-center justify-between">
+                <div className="flex items-center gap-5">
+                  <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary">
+                    {initials(data.name)}
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-semibold text-slate-900 mb-1">{data.name}</h2>
+                    <p className="text-slate-500">{data.jobTitle || "Job title not added"}</p>
+                    {(data.companyName || data.location) && (
+                      <p className="text-sm text-slate-500">
+                        {[data.companyName, data.location].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                </div>
                 <button
-                  onClick={() => setOpenModal("recruiterInfo")}
-                  className="px-3 py-1.5 rounded-lg border border-primary text-primary text-xs font-semibold"
+                  onClick={() => openEditor("profile")}
+                  className="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
                 >
-                  Edit information
+                  Edit profile
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-5 text-sm">
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Full name</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.fullName}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Job title</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.jobTitle}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Company</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.company}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Work email</p>
-                  <p className="font-semibold text-primary">
-                    {recruiterInfo.email}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Phone</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.phone}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Location</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.location}
-                  </p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-slate-500 mb-1">Experience</p>
-                  <p className="font-semibold text-slate-900">
-                    {recruiterInfo.experience}
-                  </p>
-                </div>
-              </div>
-            </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <div className="flex items-center justify-between mb-5">
-                <h3 className="font-medium text-slate-900">
-                  Company information
-                </h3>
-                <button
-                  onClick={() => setOpenModal("companyInfo")}
-                  className="px-3 py-1.5 rounded-lg border border-primary text-primary text-xs font-semibold"
-                >
-                  Edit information
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-5 text-sm">
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Company name</p>
-                  <p className="font-semibold text-slate-900">
-                    {companyInfo.companyName}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Industry</p>
-                  <p className="font-semibold text-slate-900">
-                    {companyInfo.industry}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Company size</p>
-                  <p className="font-semibold text-slate-900">
-                    {companyInfo.size}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Location</p>
-                  <p className="font-semibold text-slate-900">
-                    {companyInfo.location}
-                  </p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-slate-500 mb-1">Website</p>
-                  <p className="font-semibold text-primary">
-                    {companyInfo.website}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+              <div className="grid grid-cols-2 gap-6">
+                <section aria-label="Recruiter information" className="bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="flex items-center justify-between mb-5">
+                    <h3 className="font-medium text-slate-900">Recruiter information</h3>
+                    <button
+                      onClick={() => openEditor("recruiterInfo")}
+                      className="px-3 py-1.5 rounded-lg border border-primary text-primary text-xs font-semibold"
+                    >
+                      Edit information
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-5 text-sm">
+                    <InfoItem label="Full name" value={data.name} />
+                    <InfoItem label="Job title" value={data.jobTitle} />
+                    <InfoItem label="Company" value={data.companyName} />
+                    <InfoItem label="Work email" value={data.email} accent />
+                    <InfoItem label="Phone" value={data.phone} />
+                    <InfoItem label="Location" value={data.location} />
+                    <InfoItem
+                      label="Experience"
+                      value={data.experienceYears == null ? null : `${data.experienceYears} year${data.experienceYears === 1 ? "" : "s"}`}
+                      wide
+                    />
+                  </div>
+                </section>
 
-          <div className="grid grid-cols-4 gap-6">
-            {[
-              ["8", "Active jobs"],
-              ["25", "Saved candidates"],
-              ["15", "Candidates contacted"],
-              ["5", "Hires completed"],
-            ].map(([num, label]) => (
-              <div
-                key={label}
-                className="bg-white rounded-2xl border border-slate-200 p-6 flex items-center justify-between"
-              >
-                <div>
-                  <p className="text-3xl font-bold text-slate-900">{num}</p>
-                  <p className="text-sm text-slate-500 mt-1">{label}</p>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-primary">
-                  ●
-                </div>
+                <section aria-label="Company information" className="bg-white rounded-2xl border border-slate-200 p-6">
+                  <div className="flex items-center justify-between mb-5">
+                    <h3 className="font-medium text-slate-900">Company information</h3>
+                    <button
+                      onClick={() => openEditor("companyInfo")}
+                      className="px-3 py-1.5 rounded-lg border border-primary text-primary text-xs font-semibold"
+                    >
+                      Edit information
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-5 text-sm">
+                    <InfoItem label="Company name" value={data.companyName} />
+                    <InfoItem label="Industry" value={data.industry} />
+                    <InfoItem label="Company size" value={data.companySize} />
+                    <InfoItem label="Location" value={data.companyLocation} />
+                    <div className="col-span-2">
+                      <p className="text-xs text-slate-500 mb-1">Website</p>
+                      {data.companyWebsite ? (
+                        <a
+                          href={websiteHref(data.companyWebsite)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-primary hover:underline break-all"
+                        >
+                          {data.companyWebsite}
+                        </a>
+                      ) : (
+                        <p className="text-slate-400">Not provided</p>
+                      )}
+                    </div>
+                  </div>
+                </section>
               </div>
-            ))}
-          </div>
+
+              <div className="grid grid-cols-4 gap-6">
+                {[
+                  [data.stats.activeJobs, "Active jobs"],
+                  [data.stats.savedCandidates, "Saved candidates"],
+                  [data.stats.candidatesContacted, "Candidates contacted"],
+                  [data.stats.applicationsReceived, "Applications received"],
+                ].map(([num, label]) => (
+                  <div
+                    key={label}
+                    className="bg-white rounded-2xl border border-slate-200 p-6 flex items-center justify-between"
+                  >
+                    <div>
+                      <p className="text-3xl font-bold text-slate-900">{num}</p>
+                      <p className="text-sm text-slate-500 mt-1">{label}</p>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-primary">
+                      ●
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <section aria-label="Password and security" className="bg-white rounded-2xl border border-slate-200 p-6">
+                <h3 className="font-medium text-slate-900">Password &amp; security</h3>
+                <p className="text-sm text-slate-500 mb-5">Change the password you use to sign in.</p>
+                <form onSubmit={changePassword} className="grid grid-cols-3 gap-4 items-end">
+                  {[
+                    ["currentPassword", "Current password", "current-password"],
+                    ["newPassword", "New password", "new-password"],
+                    ["confirmPassword", "Confirm new password", "new-password"],
+                  ].map(([field, label, autoComplete]) => (
+                    <div key={field}>
+                      <label htmlFor={field} className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {label}
+                      </label>
+                      <input
+                        id={field}
+                        type="password"
+                        autoComplete={autoComplete}
+                        value={passwordForm[field]}
+                        onChange={(e) => {
+                          setPasswordError("");
+                          setPasswordSuccess("");
+                          setPasswordForm((f) => ({ ...f, [field]: e.target.value }));
+                        }}
+                        className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+                      />
+                    </div>
+                  ))}
+                  <div className="col-span-3 flex items-center gap-4">
+                    <button
+                      type="submit"
+                      disabled={changingPassword}
+                      className="px-6 min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
+                    >
+                      {changingPassword ? "Changing…" : "Change password"}
+                    </button>
+                    <p className="text-xs text-slate-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
+                    {passwordError && <p role="alert" className="text-sm text-red-600">{passwordError}</p>}
+                    {passwordSuccess && <p role="status" className="text-sm text-green-700">{passwordSuccess}</p>}
+                  </div>
+                </form>
+              </section>
+            </>
+          )}
         </main>
       </div>
 
-      {/* Edit profile (basics) modal */}
-      {openModal === "profile" && (
-        <Modal title="Edit profile" onClose={() => setOpenModal(null)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setOpenModal(null);
-            }}
-            className="space-y-4"
-          >
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Full name
-              </label>
-              <input
-                value={profile.name}
-                onChange={(e) =>
-                  setProfile((p) => ({ ...p, name: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
+      {openModal && (
+        <Modal
+          title={MODAL_TITLES[openModal]}
+          onClose={() => setOpenModal(null)}
+        >
+          {/* noValidate: our own messages instead of the browser's number-range tooltip. */}
+          <form onSubmit={saveModal} noValidate className="space-y-4">
+            <div className={openModal === "profile" ? "space-y-4" : "grid grid-cols-2 gap-4"}>
+              {MODAL_FIELDS[openModal].map((field) => (
+                <div
+                  key={field}
+                  className={openModal !== "profile" && WIDE_FIELDS.includes(field) ? "col-span-2" : ""}
+                >
+                  <label htmlFor={`edit-${field}`} className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {FIELD_LABELS[field]}
+                  </label>
+                  <input
+                    id={`edit-${field}`}
+                    type={field === "experienceYears" ? "number" : "text"}
+                    min={field === "experienceYears" ? 0 : undefined}
+                    max={field === "experienceYears" ? 80 : undefined}
+                    value={form[field]}
+                    placeholder={FIELD_PLACEHOLDERS[field] || ""}
+                    onChange={(e) => updateForm(field, e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+              ))}
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Job title
-              </label>
-              <input
-                value={profile.jobTitle}
-                onChange={(e) =>
-                  setProfile((p) => ({ ...p, jobTitle: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Company
-              </label>
-              <input
-                value={profile.company}
-                onChange={(e) =>
-                  setProfile((p) => ({ ...p, company: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Location
-              </label>
-              <input
-                value={profile.location}
-                onChange={(e) =>
-                  setProfile((p) => ({ ...p, location: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
+            {openModal === "recruiterInfo" && (
+              <div>
+                <p className="block text-xs font-semibold text-slate-700 mb-1.5">Work email</p>
+                <p className="px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-600">{data.email}</p>
+                <p className="mt-1 text-xs text-slate-500">This is your sign-in email and can't be changed here.</p>
+              </div>
+            )}
+            {modalError && <p role="alert" className="text-sm text-red-600">{modalError}</p>}
             <button
               type="submit"
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+              disabled={saving}
+              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
             >
-              Save changes
+              {saving ? "Saving…" : "Save changes"}
             </button>
           </form>
         </Modal>
       )}
+    </div>
+  );
+}
 
-      {/* Recruiter information modal */}
-      {openModal === "recruiterInfo" && (
-        <Modal
-          title="Edit recruiter information"
-          onClose={() => setOpenModal(null)}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setOpenModal(null);
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Full name
-                </label>
-                <input
-                  value={recruiterInfo.fullName}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({
-                      ...r,
-                      fullName: e.target.value,
-                    }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Job title
-                </label>
-                <input
-                  value={recruiterInfo.jobTitle}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({
-                      ...r,
-                      jobTitle: e.target.value,
-                    }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Company
-                </label>
-                <input
-                  value={recruiterInfo.company}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({ ...r, company: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Work email
-                </label>
-                <input
-                  type="email"
-                  value={recruiterInfo.email}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({ ...r, email: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Phone
-                </label>
-                <input
-                  value={recruiterInfo.phone}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({ ...r, phone: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Location
-                </label>
-                <input
-                  value={recruiterInfo.location}
-                  onChange={(e) =>
-                    setRecruiterInfo((r) => ({
-                      ...r,
-                      location: e.target.value,
-                    }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Experience
-              </label>
-              <input
-                value={recruiterInfo.experience}
-                onChange={(e) =>
-                  setRecruiterInfo((r) => ({
-                    ...r,
-                    experience: e.target.value,
-                  }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
-            >
-              Save changes
-            </button>
-          </form>
-        </Modal>
-      )}
-
-      {/* Company information modal */}
-      {openModal === "companyInfo" && (
-        <Modal
-          title="Edit company information"
-          onClose={() => setOpenModal(null)}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setOpenModal(null);
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Company name
-                </label>
-                <input
-                  value={companyInfo.companyName}
-                  onChange={(e) =>
-                    setCompanyInfo((c) => ({
-                      ...c,
-                      companyName: e.target.value,
-                    }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Industry
-                </label>
-                <input
-                  value={companyInfo.industry}
-                  onChange={(e) =>
-                    setCompanyInfo((c) => ({ ...c, industry: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Company size
-                </label>
-                <input
-                  value={companyInfo.size}
-                  onChange={(e) =>
-                    setCompanyInfo((c) => ({ ...c, size: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Location
-                </label>
-                <input
-                  value={companyInfo.location}
-                  onChange={(e) =>
-                    setCompanyInfo((c) => ({ ...c, location: e.target.value }))
-                  }
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Website
-              </label>
-              <input
-                value={companyInfo.website}
-                onChange={(e) =>
-                  setCompanyInfo((c) => ({ ...c, website: e.target.value }))
-                }
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
-            >
-              Save changes
-            </button>
-          </form>
-        </Modal>
+function InfoItem({ label, value, accent = false, wide = false }) {
+  return (
+    <div className={wide ? "col-span-2" : ""}>
+      <p className="text-xs text-slate-500 mb-1">{label}</p>
+      {value != null && value !== "" ? (
+        <p className={`font-semibold ${accent ? "text-primary" : "text-slate-900"} break-words`}>{value}</p>
+      ) : (
+        <p className="text-slate-400">Not provided</p>
       )}
     </div>
   );

@@ -145,7 +145,17 @@ const CANDIDATE_CONTENT_FIELDS = {
   experienceYears: "years of experience",
 };
 // Recruiter profiles only hold company details (there's no saved-candidates table).
-const RECRUITER_CONTENT_FIELDS = { companyName: "company name", companyWebsite: "company website" };
+const RECRUITER_CONTENT_FIELDS = {
+  jobTitle: "job title",
+  phone: "phone",
+  experienceYears: "experience",
+  location: "location",
+  companyName: "company name",
+  industry: "industry",
+  companySize: "company size",
+  companyWebsite: "company website",
+  companyLocation: "company location",
+};
 
 // Everything about a user that would be lost by deleting them. An empty
 // auto-created profile is not on this list; it's removed along with the user.
@@ -200,7 +210,9 @@ async function deleteUser(req, res) {
               _count: { select: { projects: true, certifications: true } },
             },
           },
-          recruiterProfile: { select: { companyName: true, companyWebsite: true } },
+          recruiterProfile: {
+            select: Object.fromEntries(Object.keys(RECRUITER_CONTENT_FIELDS).map((f) => [f, true])),
+          },
           _count: { select: { attempts: true, skillVerifications: true, postedJobs: true, applications: true } },
         },
       });

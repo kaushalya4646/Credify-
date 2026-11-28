@@ -73,9 +73,16 @@ model RecruiterProfile {
   id             String   @id @default(uuid())
   userId         String   @unique
   user           User     @relation(fields: [userId], references: [id])
-  companyName    String?
-  companyWebsite String?
-  createdAt      DateTime @default(now())
+  jobTitle        String?
+  phone           String?
+  experienceYears Int?
+  location        String?
+  companyName     String?
+  industry        String?
+  companySize     String?
+  companyWebsite  String?
+  companyLocation String?
+  createdAt       DateTime @default(now())
 }
 
 model Skill {
