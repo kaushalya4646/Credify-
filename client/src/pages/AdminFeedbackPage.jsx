@@ -1,7 +1,8 @@
-// AdminFeedbackManagePage.jsx
+// AdminFeedbackPage.jsx
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -10,6 +11,7 @@ const navItems = [
   { label: "Skills", path: "/admin/skills" },
   { label: "Assessments", path: "/admin/assessments" },
   { label: "Reports", path: "/admin/reports" },
+  { label: "Feedback", path: "/admin/feedback" },
   { label: "System Settings", path: "/admin/settings" },
 ];
 
@@ -54,69 +56,37 @@ function AdminSidebar() {
   );
 }
 
-function Modal({ title, onClose, children }) {
+// Same categories as the Feedback page.
+const CATEGORIES = [
+  "General feedback",
+  "Bug report",
+  "Feature request",
+  "Assessment experience",
+  "Something else",
+];
+const ROLE_LABELS = { CANDIDATE: "Candidate", RECRUITER: "Recruiter", ADMIN: "Admin" };
+
+function Stars({ rating }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
-      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">✕</button>
-        </div>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>
+    <span aria-label={`${rating} out of 5 stars`} className="whitespace-nowrap text-base leading-none">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className={n <= rating ? "text-amber-400" : "text-gray-200"}>★</span>
+      ))}
+    </span>
   );
 }
 
-// TODO (backend step): replace with real feedback submissions from the FeedbackPage form, fetched from the API.
-const initialFeedback = [
-  {
-    id: "fb-1",
-    category: "Bug report",
-    rating: 3,
-    message: "The 'View all notifications' link doesn't go anywhere yet on the dashboard.",
-    submittedBy: "chethina.sri@example.com",
-    submittedAt: "2026-10-28",
-    status: "new",
-  },
-  {
-    id: "fb-2",
-    category: "Feature request",
-    rating: 4,
-    message: "It would help to filter saved candidates by university, not just role and skill.",
-    submittedBy: "nethmi@techvision.lk",
-    submittedAt: "2026-10-25",
-    status: "reviewed",
-  },
-  {
-    id: "fb-3",
-    category: "Assessment experience",
-    rating: 2,
-    message: "The timer for the Java assessment felt too short for 20 questions.",
-    submittedBy: "m.kaushalya@example.com",
-    submittedAt: "2026-10-20",
-    status: "new",
-  },
-  {
-    id: "fb-4",
-    category: "General feedback",
-    rating: 5,
-    message: "Really like how clean the skill-gap analysis page is — very motivating.",
-    submittedBy: "r.kushan@example.com",
-    submittedAt: "2026-10-18",
-    status: "reviewed",
-  },
-];
+function formatDate(iso) {
+  return new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
 
-const categoryOptions = ["All", "General feedback", "Bug report", "Feature request", "Assessment experience", "Something else"];
-const statusOptions = ["All", "New", "Reviewed"];
-
-export default function AdminFeedbackManagePage() {
-  const [feedback, setFeedback] = useState(initialFeedback);
-  const [searchText, setSearchText] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [activeEntry, setActiveEntry] = useState(null);
+export default function AdminFeedbackPage() {
+  const [feedback, setFeedback] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [ratingFilter, setRatingFilter] = useState("");
+  const latestRequest = useRef(0);
 
   const [openMenu, setOpenMenu] = useState(null);
   const menuRef = useRef(null);
@@ -131,24 +101,31 @@ export default function AdminFeedbackManagePage() {
     setOpenMenu((m) => (m === name ? null : name));
   }
 
-  function markReviewed(id) {
-    setFeedback((prev) => prev.map((f) => (f.id === id ? { ...f, status: "reviewed" } : f)));
-    setActiveEntry((e) => (e && e.id === id ? { ...e, status: "reviewed" } : e));
-  }
+  // Filters are applied by the API; ignore responses for older filter choices.
+  useEffect(() => {
+    const requestId = ++latestRequest.current;
+    const params = new URLSearchParams();
+    if (categoryFilter) params.set("category", categoryFilter);
+    if (ratingFilter) params.set("rating", ratingFilter);
+    const qs = params.toString();
+    api
+      .get(`/api/admin/feedback${qs ? `?${qs}` : ""}`)
+      .then((data) => {
+        if (requestId !== latestRequest.current) return;
+        setFeedback(data || []);
+        setError("");
+      })
+      .catch((err) => {
+        if (requestId !== latestRequest.current) return;
+        setError(err.message || "Could not load feedback.");
+      })
+      .finally(() => {
+        if (requestId === latestRequest.current) setLoading(false);
+      });
+  }, [categoryFilter, ratingFilter]);
 
-  function removeEntry(id) {
-    setFeedback((prev) => prev.filter((f) => f.id !== id));
-    setActiveEntry(null);
-  }
-
-  const filtered = feedback.filter((f) => {
-    if (categoryFilter !== "All" && f.category !== categoryFilter) return false;
-    if (statusFilter !== "All" && f.status !== statusFilter.toLowerCase()) return false;
-    if (searchText && !f.message.toLowerCase().includes(searchText.toLowerCase())) return false;
-    return true;
-  });
-
-  const newCount = feedback.filter((f) => f.status === "new").length;
+  const filtered = Boolean(categoryFilter || ratingFilter);
+  const average = feedback.length ? feedback.reduce((s, f) => s + f.rating, 0) / feedback.length : null;
 
   return (
     <div className="flex min-h-screen bg-[#F5F7FB]">
@@ -156,8 +133,8 @@ export default function AdminFeedbackManagePage() {
       <div className="flex min-w-0 flex-1 flex-col lg:ml-60">
         <header className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-4 lg:px-10">
           <div>
-            <h1 className="text-xl font-semibold text-gray-900">Manage Feedback</h1>
-            <p className="text-sm text-gray-500">Review feedback submitted by candidates and recruiters through the Feedback page.</p>
+            <h1 className="text-xl font-semibold text-gray-900">Feedback</h1>
+            <p className="text-sm text-gray-500">Feedback submitted by candidates, recruiters and admins through the Feedback page.</p>
           </div>
           <div className="flex items-center gap-4" ref={menuRef}>
             <div className="relative">
@@ -224,124 +201,92 @@ export default function AdminFeedbackManagePage() {
         </header>
 
         <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
-          <div className="grid gap-6 sm:grid-cols-3">
+          <div className="grid gap-6 sm:grid-cols-2">
             <div className="rounded-xl border border-gray-200 bg-white p-6">
-              <p className="text-sm text-gray-500">Total submissions</p>
-              <p className="mt-1 text-3xl font-bold text-gray-900">{feedback.length}</p>
+              <p className="text-sm text-gray-500">{filtered ? "Matching submissions" : "Total submissions"}</p>
+              <p className="mt-1 text-3xl font-bold text-gray-900">{loading ? "—" : feedback.length}</p>
             </div>
             <div className="rounded-xl border border-gray-200 bg-white p-6">
-              <p className="text-sm text-gray-500">Needs review</p>
-              <p className="mt-1 text-3xl font-bold text-amber-600">{newCount}</p>
-            </div>
-            <div className="rounded-xl border border-gray-200 bg-white p-6">
-              <p className="text-sm text-gray-500">Average rating</p>
-              <p className="mt-1 text-3xl font-bold text-gray-900">
-                {(feedback.reduce((s, f) => s + f.rating, 0) / (feedback.length || 1)).toFixed(1)}/5
-              </p>
+              <p className="text-sm text-gray-500">Average rating{filtered ? " (filtered)" : ""}</p>
+              <p className="mt-1 text-3xl font-bold text-gray-900">{average == null ? "—" : `${average.toFixed(1)}/5`}</p>
             </div>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-6">
             <div className="mb-5 flex flex-wrap items-center gap-3">
-              <input
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search feedback messages…"
-                className="min-w-[220px] flex-1 rounded-xl border border-gray-300 px-4 py-2.5 text-sm"
-              />
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-gray-700"
+                aria-label="Category"
+                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm"
               >
-                {categoryOptions.map((c) => (
-                  <option key={c} value={c}>{c === "All" ? "Category" : c}</option>
+                <option value="">All categories</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
               <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm text-gray-700"
+                value={ratingFilter}
+                onChange={(e) => setRatingFilter(e.target.value)}
+                aria-label="Rating"
+                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm"
               >
-                {statusOptions.map((s) => (
-                  <option key={s} value={s}>{s === "All" ? "Status" : s}</option>
+                <option value="">All ratings</option>
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={String(n)}>{n} star{n === 1 ? "" : "s"}</option>
                 ))}
               </select>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 text-xs text-gray-400">
-                    <th className="pb-2 font-medium">Category</th>
-                    <th className="pb-2 font-medium">Message</th>
-                    <th className="pb-2 font-medium">Rating</th>
-                    <th className="pb-2 font-medium">Submitted</th>
-                    <th className="pb-2 font-medium">Status</th>
-                    <th className="pb-2 font-medium text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((f) => (
-                    <tr key={f.id} className="border-b border-gray-100 last:border-0">
-                      <td className="py-3">
-                        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-primary">{f.category}</span>
-                      </td>
-                      <td className="max-w-xs py-3 pr-4 text-gray-700">
-                        <button onClick={() => setActiveEntry(f)} className="line-clamp-1 text-left hover:underline">
-                          {f.message}
-                        </button>
-                      </td>
-                      <td className="py-3 text-gray-600">{"★".repeat(f.rating)}{"☆".repeat(5 - f.rating)}</td>
-                      <td className="py-3 text-gray-500">{f.submittedAt}</td>
-                      <td className="py-3">
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.status === "new" ? "bg-amber-50 text-amber-700" : "bg-[#E8F5EE] text-[#15803D]"}`}>
-                          {f.status === "new" ? "New" : "Reviewed"}
-                        </span>
-                      </td>
-                      <td className="py-3 text-right">
-                        <button onClick={() => setActiveEntry(f)} className="text-xs font-semibold text-primary hover:underline">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {filtered.length === 0 && (
-                <p className="py-10 text-center text-sm text-gray-500">No feedback matches these filters.</p>
+              {filtered && (
+                <button
+                  type="button"
+                  onClick={() => { setCategoryFilter(""); setRatingFilter(""); }}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Clear filters
+                </button>
               )}
             </div>
+
+            {loading ? (
+              <p className="py-10 text-center text-sm text-gray-500">Loading feedback…</p>
+            ) : error ? (
+              <p className="py-10 text-center text-sm text-red-600">{error}</p>
+            ) : feedback.length === 0 ? (
+              <p className="py-10 text-center text-sm text-gray-500">
+                {filtered ? "No feedback matches these filters." : "No feedback has been submitted yet."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-gray-100">
+                {feedback.map((f) => (
+                  <li key={f.id} data-feedback-id={f.id} className="py-5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-gray-900">
+                          {f.user.name}
+                          <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                            {ROLE_LABELS[f.user.role] || f.user.role}
+                          </span>
+                        </p>
+                        <a href={`mailto:${f.user.email}`} className="text-xs text-primary hover:underline">
+                          {f.user.email}
+                        </a>
+                      </div>
+                      <div className="text-right">
+                        <Stars rating={f.rating} />
+                        <p className="mt-1 text-xs text-gray-500">{formatDate(f.createdAt)}</p>
+                      </div>
+                    </div>
+                    <span className="mt-3 inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-primary">
+                      {f.category}
+                    </span>
+                    <p className="mt-2 whitespace-pre-line break-words text-sm text-gray-700">{f.message}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </main>
       </div>
-
-      {activeEntry && (
-        <Modal title={`Feedback — ${activeEntry.category}`} onClose={() => setActiveEntry(null)}>
-          <div className="space-y-3 text-sm">
-            <p className="text-gray-900">{activeEntry.message}</p>
-            <p className="text-gray-500">Rating: {"★".repeat(activeEntry.rating)}{"☆".repeat(5 - activeEntry.rating)}</p>
-            <p className="text-gray-500">From: {activeEntry.submittedBy}</p>
-            <p className="text-gray-500">Submitted: {activeEntry.submittedAt}</p>
-            <div className="flex gap-3 border-t border-gray-100 pt-4">
-              {activeEntry.status === "new" && (
-                <button
-                  onClick={() => markReviewed(activeEntry.id)}
-                  className="min-h-11 flex-1 rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark"
-                >
-                  Mark as reviewed
-                </button>
-              )}
-              <button
-                onClick={() => removeEntry(activeEntry.id)}
-                className="min-h-11 flex-1 rounded-lg border border-red-200 text-sm font-semibold text-red-600"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }

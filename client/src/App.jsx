@@ -59,7 +59,7 @@ import AdminHelpCenterManagePage from './pages/AdminHelpCenterManagePage'
 import AdminPrivacyPolicyManagePage from './pages/AdminPrivacyPolicyManagePage'
 import AdminTermsOfServiceManagePage from './pages/AdminTermsOfServiceManagePage'
 import AdminAboutUsManagePage from './pages/AdminAboutUsManagePage'
-import AdminFeedbackManagePage from './pages/AdminFeedbackManagePage'
+import AdminFeedbackPage from './pages/AdminFeedbackPage'
 import AdminProfilePage from './pages/AdminProfilePage'
 
 export default function App() {
@@ -129,7 +129,7 @@ export default function App() {
       <Route path="/admin/privacy-policy" element={<ProtectedRoute role="ADMIN"><AdminPrivacyPolicyManagePage /></ProtectedRoute>} />
       <Route path="/admin/terms-of-service" element={<ProtectedRoute role="ADMIN"><AdminTermsOfServiceManagePage /></ProtectedRoute>} />
       <Route path="/admin/about-us" element={<ProtectedRoute role="ADMIN"><AdminAboutUsManagePage /></ProtectedRoute>} />
-      <Route path="/admin/feedback" element={<ProtectedRoute role="ADMIN"><AdminFeedbackManagePage /></ProtectedRoute>} />
+      <Route path="/admin/feedback" element={<ProtectedRoute role="ADMIN"><AdminFeedbackPage /></ProtectedRoute>} />
       <Route path="/admin/profile" element={<ProtectedRoute role="ADMIN"><AdminProfilePage /></ProtectedRoute>} />
 
     </Routes>

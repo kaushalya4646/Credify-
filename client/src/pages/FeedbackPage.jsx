@@ -1,6 +1,8 @@
 // src/pages/FeedbackPage.jsx
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 
 const CATEGORIES = [
   "General feedback",
@@ -16,17 +18,33 @@ export default function FeedbackPage() {
   const [rating, setRating] = useState(0);
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const { user } = useAuth();
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    // TODO (backend step): POST { category, rating, message } to the feedback API.
-    setSubmitted(true);
+    setError("");
+    // Feedback is tied to an account, so it needs a signed-in user.
+    if (!user) return setError("login");
+    if (rating < 1) return setError("Please choose a rating from 1 to 5 stars.");
+    if (!message.trim()) return setError("Please write a message.");
+    setSubmitting(true);
+    try {
+      await api.post("/api/feedback", { category, rating, message });
+      setSubmitted(true);
+    } catch (err) {
+      setError(err.message || "Could not send your feedback. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function handleReset() {
     setCategory(CATEGORIES[0]);
     setRating(0);
     setMessage("");
+    setError("");
     setSubmitted(false);
   }
 
@@ -135,11 +153,24 @@ export default function FeedbackPage() {
                 />
               </div>
 
+              {error && (
+                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {error === "login" ? (
+                    <>
+                      Please <Link to="/login" className="font-semibold underline">log in</Link> to send feedback.
+                    </>
+                  ) : (
+                    error
+                  )}
+                </p>
+              )}
+
               <button
                 type="submit"
-                className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+                disabled={submitting}
+                className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
               >
-                Send feedback
+                {submitting ? "Sending…" : "Send feedback"}
               </button>
             </form>
           </>

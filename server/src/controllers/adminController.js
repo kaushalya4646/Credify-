@@ -175,6 +175,9 @@ function deleteBlockers(user) {
   if (user._count.applications > 0) {
     blockers.push(countLabel(user._count.applications, "job application", "job applications"));
   }
+  if (user._count.feedback > 0) {
+    blockers.push(countLabel(user._count.feedback, "feedback submission", "feedback submissions"));
+  }
   const cp = user.candidateProfile;
   if (cp) {
     if (cp._count.projects > 0) blockers.push(countLabel(cp._count.projects, "project", "projects"));
@@ -213,7 +216,7 @@ async function deleteUser(req, res) {
           recruiterProfile: {
             select: Object.fromEntries(Object.keys(RECRUITER_CONTENT_FIELDS).map((f) => [f, true])),
           },
-          _count: { select: { attempts: true, skillVerifications: true, postedJobs: true, applications: true } },
+          _count: { select: { attempts: true, skillVerifications: true, postedJobs: true, applications: true, feedback: true } },
         },
       });
       if (!user) return { notFound: true };

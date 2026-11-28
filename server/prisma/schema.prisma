@@ -34,6 +34,7 @@ model User {
   applications        Application[]
   savedCandidates     SavedCandidate[] @relation("RecruiterSaves")
   savedByRecruiters   SavedCandidate[] @relation("CandidateSaves")
+  feedback            Feedback[]
 }
   
 model CandidateProfile {
@@ -279,4 +280,15 @@ model SavedCandidate {
   contactedAt     DateTime?
 
   @@unique([recruiterId, candidateUserId])
+}
+
+// Feedback sent from the Feedback page by any signed-in user.
+model Feedback {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  category  String   // one of the Feedback page categories
+  rating    Int      // 1-5
+  message   String
+  createdAt DateTime @default(now())
 }
