@@ -1,15 +1,28 @@
 // src/pages/ForgotPasswordPage.jsx
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../api/client'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
 
-  function handleSubmit(e) {
+  // The server answers the same way whether or not the email has an account,
+  // so the "check your email" screen never reveals which emails are registered.
+  async function handleSubmit(e) {
     e.preventDefault()
-    // TODO: POST /api/auth/forgot-password with { email }
-    setSubmitted(true)
+    setError('')
+    setSending(true)
+    try {
+      await api.post('/api/auth/forgot-password', { email })
+      setSubmitted(true)
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -43,11 +56,13 @@ export default function ForgotPasswordPage() {
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
+              {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary-dark"
+                disabled={sending}
+                className="w-full py-3 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary-dark disabled:opacity-60"
               >
-                Send reset link
+                {sending ? 'Sending…' : 'Send reset link'}
               </button>
             </form>
           </>
@@ -59,6 +74,7 @@ export default function ForgotPasswordPage() {
             <h2 className="text-lg font-semibold text-slate-900 mb-2">Check your email</h2>
             <p className="text-sm text-slate-500">
               If an account exists for <span className="font-medium text-slate-700">{email}</span>, we've sent a password reset link.
+              The link works for 1 hour.
             </p>
           </div>
         )}
