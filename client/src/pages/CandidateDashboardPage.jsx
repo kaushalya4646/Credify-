@@ -16,7 +16,7 @@ const navItems = [
 const recommendedActions = [
   { title: 'Complete verified skill profile', link: 'Go to My Profile ›', to: '/candidate/profile' },
   { title: 'Take recommended React assessment', link: 'Start assessment ›', to: '/candidate/assessments' },
-  { title: 'Share profile with recruiters', link: 'Share profile ›', to: '#' },
+  { title: 'Share profile with recruiters', link: 'Share profile ›', action: 'share' },
 ]
 
 const notifications = [
@@ -37,6 +37,8 @@ export default function CandidateDashboardPage() {
   const [attempts, setAttempts] = useState([])
   const [assessments, setAssessments] = useState([])
   const [selectedRole, setSelectedRole] = useState(null)
+  // "Share profile": null | 'checking' | 'confirm' | 'saving' | { kind: 'already' | 'shared' | 'error', text }
+  const [share, setShare] = useState(null)
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -150,6 +152,32 @@ export default function CandidateDashboardPage() {
     )
   }
 
+
+  // Checks the current visibility first (it can change on the Profile page).
+  async function startShare() {
+    setShare('checking')
+    try {
+      const me = await api.get('/api/candidates/me')
+      if (me.visibility === 'public') {
+        setShare({ kind: 'already', text: 'Your profile is already visible to recruiters. No action needed.' })
+      } else {
+        setShare('confirm')
+      }
+    } catch (err) {
+      setShare({ kind: 'error', text: err.message || 'Could not check your profile visibility.' })
+    }
+  }
+
+  async function confirmShare() {
+    setShare('saving')
+    try {
+      // Same endpoint and field as the Profile page's visibility setting.
+      await api.put('/api/candidates/me', { visibility: 'public' })
+      setShare({ kind: 'shared', text: 'Your profile is now public. Recruiters can find you in their searches.' })
+    } catch (err) {
+      setShare({ kind: 'error', text: err.message || 'Could not update your profile visibility.' })
+    }
+  }
   return (
     <div className="flex min-h-screen bg-[#F5F7FB]">
       {/* Sidebar */}
@@ -454,9 +482,30 @@ export default function CandidateDashboardPage() {
                   <li key={a.title} className="flex gap-3 border-b border-gray-200 pb-2">
                     <div>
                       <p className="text-sm font-medium text-gray-900">{a.title}</p>
-                      <Link to={a.to} className="text-sm font-semibold text-primary hover:underline">
-                        {a.link}
-                      </Link>
+                      {a.action === 'share' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={startShare}
+                            disabled={share === 'checking' || share === 'saving'}
+                            className="text-sm font-semibold text-primary hover:underline disabled:opacity-60"
+                          >
+                            {share === 'checking' ? 'Checking…' : a.link}
+                          </button>
+                          {share && typeof share === 'object' && (
+                            <p
+                              role={share.kind === 'error' ? 'alert' : 'status'}
+                              className={`mt-1 text-xs ${share.kind === 'error' ? 'text-red-600' : 'text-[#15803D]'}`}
+                            >
+                              {share.kind !== 'error' && '✓ '}{share.text}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <Link to={a.to} className="text-sm font-semibold text-primary hover:underline">
+                          {a.link}
+                        </Link>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -465,6 +514,41 @@ export default function CandidateDashboardPage() {
           </div>
         </main>
       </div>
+      {(share === 'confirm' || share === 'saving') && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => share !== 'saving' && setShare(null)}>
+          <div
+            role="dialog"
+            aria-label="Share your profile with recruiters"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-semibold text-gray-900">Share your profile with recruiters?</h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Your profile is currently <span className="font-semibold">private</span>. Making it public lets recruiters find you in
+              their candidate searches and see your profile, verified skills and assessment results.
+            </p>
+            <p className="mt-2 text-xs text-gray-500">You can make it private again any time from My Profile.</p>
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShare(null)}
+                disabled={share === 'saving'}
+                className="flex-1 min-h-11 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+              >
+                Keep private
+              </button>
+              <button
+                type="button"
+                onClick={confirmShare}
+                disabled={share === 'saving'}
+                className="flex-1 min-h-11 rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
+              >
+                {share === 'saving' ? 'Sharing…' : 'Make my profile public'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
