@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api, LOGIN_NOTICE_KEY } from "../api/client";
 
@@ -56,17 +57,6 @@ function Notice({ error, success }) {
   return null;
 }
 
-const notifications = [
-  {
-    title: "New assessment recommended",
-    detail: "React Performance assessment is ready for you",
-  },
-  { title: "Skill verified", detail: "Your Python skill has been verified" },
-  {
-    title: "Data Analysis needs verification",
-    detail: "Take an assessment to verify this skill",
-  },
-];
 
 function ScoreRing({ pct }) {
   const r = 28;
@@ -514,59 +504,7 @@ export default function CandidateProfilePage() {
             </div>
 
             {/* Notifications dropdown */}
-            <div className="relative">
-              <button
-                aria-label="Notifications"
-                onClick={() => toggleMenu("notifications")}
-                className="relative text-gray-400 hover:text-gray-600"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M6 10a6 6 0 1112 0c0 4 1.5 5.5 1.5 5.5H4.5S6 14 6 10z"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M10 18a2 2 0 004 0" strokeLinecap="round" />
-                </svg>
-                <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-primary" />
-              </button>
-              {openMenu === "notifications" && (
-                <div className="absolute right-0 top-full z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white py-2 shadow-lg">
-                  <p className="px-4 py-2 text-sm font-semibold text-gray-900">
-                    Notifications
-                  </p>
-                  <div className="max-h-64 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <a
-                        key={n.title}
-                        href="#"
-                        className="block border-t border-gray-100 px-4 py-2.5 text-sm hover:bg-gray-50"
-                      >
-                        <span className="block font-medium text-gray-900">
-                          {n.title}
-                        </span>
-                        <span className="block text-xs text-gray-500">
-                          {n.detail}
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                  <Link
-                    to="#"
-                    className="block border-t border-gray-100 px-4 py-2 text-center text-sm font-semibold text-primary hover:underline"
-                  >
-                    View all notifications
-                  </Link>
-                </div>
-              )}
-            </div>
+            <NotificationsMenu />
 
             {/* Profile dropdown */}
             <div className="relative">

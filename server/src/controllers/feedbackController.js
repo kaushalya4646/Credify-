@@ -1,4 +1,5 @@
 const prisma = require("../lib/prisma");
+const { notifyAdmins, preview } = require("../lib/notifications");
 
 // Same list as the Feedback page.
 const CATEGORIES = [
@@ -32,6 +33,16 @@ async function submitFeedback(req, res) {
     const feedback = await prisma.feedback.create({
       data: { userId: req.user.userId, category, rating, message },
     });
+    const sender = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
+    await notifyAdmins(
+      {
+        type: "feedback_received",
+        title: `New feedback: ${category}`,
+        detail: `${rating}/5 from ${sender?.name ?? "a user"}: "${preview(message)}"`,
+        link: "/admin/feedback",
+      },
+      { except: req.user.userId },
+    );
     res.status(201).json(feedback);
   } catch (err) {
     console.error(err);

@@ -1,6 +1,7 @@
 const prisma = require("../lib/prisma");
 const { Prisma } = require("@prisma/client");
 const { getSettings } = require("../lib/settings");
+const { notify } = require("../lib/notifications");
 
 const VALID_STATUSES = ["Active", "Draft", "Inactive"];
 
@@ -455,6 +456,11 @@ async function submitAttempt(req, res) {
     // Verification is sticky: a pass always (re)verifies, but a failed
     // attempt never downgrades an existing "Verified" status. An attempt
     // with no gradable (MCQ) questions leaves verification untouched.
+    // Status before this attempt, to tell a new verification from a re-pass.
+    const previous = passed
+      ? await prisma.skillVerification.findUnique({ where: { userId_skillId: { userId, skillId } }, select: { status: true } })
+      : null;
+
     let verificationOps = [];
     if (score != null) {
       verificationOps = passed
@@ -496,6 +502,16 @@ async function submitAttempt(req, res) {
       }),
       ...verificationOps,
     ]);
+
+    if (passed && previous?.status !== "Verified") {
+      const skill = await prisma.skill.findUnique({ where: { id: skillId }, select: { name: true } });
+      await notify([userId], {
+        type: "skill_verified",
+        title: `Your ${skill?.name ?? "new"} skill has been verified!`,
+        detail: `You passed "${assessment.title}" with ${score}%.`,
+        link: "/candidate/profile",
+      });
+    }
 
     res.status(201).json(attempt);
   } catch (err) {

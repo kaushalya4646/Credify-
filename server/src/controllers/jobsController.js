@@ -1,5 +1,6 @@
 const prisma = require("../lib/prisma");
 const { getSettings } = require("../lib/settings");
+const { notify } = require("../lib/notifications");
 
 const EMPLOYMENT_TYPES = ["full-time", "part-time"];
 const SKILL_LEVELS = ["required", "preferred", "optional"];
@@ -420,6 +421,13 @@ async function applyToJob(req, res) {
     const application = existing
       ? await prisma.application.update({ where: key, data: { status: "Applied", appliedAt: new Date() } })
       : await prisma.application.create({ data: { jobId: job.id, candidateUserId: req.user.userId } });
+    const candidate = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
+    await notify([job.recruiterId], {
+      type: "application_received",
+      title: `New application received for ${job.title}`,
+      detail: `${candidate?.name ?? "A candidate"} applied.`,
+      link: "/recruiter/jobs",
+    });
     res.status(existing ? 200 : 201).json(application);
   } catch (err) {
     // Two apply requests at the same moment.

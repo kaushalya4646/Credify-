@@ -1,4 +1,7 @@
 const prisma = require("../lib/prisma");
+const { notifyAdmins } = require("../lib/notifications");
+
+const TYPE_WORDS = { contact: "contact", demo: "demo request", sales: "sales inquiry", careers: "careers" };
 
 const TYPES = ["contact", "demo", "sales", "careers"];
 const CONTACT_ROLES = ["candidate", "employer"];
@@ -56,6 +59,13 @@ async function submitMarketingForm(req, res) {
     }
 
     const submission = await prisma.marketingSubmission.create({ data, select: { id: true, type: true, createdAt: true } });
+    const about = data.type === "careers" ? ` for ${data.jobTitle}` : data.company ? ` at ${data.company}` : "";
+    await notifyAdmins({
+      type: "marketing_submission",
+      title: `New ${TYPE_WORDS[data.type]} submission from ${data.name}`,
+      detail: `${data.email}${about}`,
+      link: "/admin/marketing-submissions",
+    });
     res.status(201).json(submission);
   } catch (err) {
     console.error(err);

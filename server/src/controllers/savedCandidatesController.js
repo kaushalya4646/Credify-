@@ -1,6 +1,7 @@
 const prisma = require("../lib/prisma");
 const { getSettings } = require("../lib/settings");
 const { computeMatch } = require("./recruiterController");
+const { notify } = require("../lib/notifications");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -215,6 +216,12 @@ async function saveCandidate(req, res) {
     if (existing) return res.json({ ...existing, saved: true });
     try {
       const row = await prisma.savedCandidate.create({ data: { recruiterId: req.user.userId, candidateUserId } });
+      await notify([candidateUserId], {
+        type: "profile_saved",
+        title: "A recruiter saved your profile.",
+        detail: "Keep your verified skills up to date so you stand out.",
+        link: "/candidate/profile",
+      });
       return res.status(201).json({ ...row, saved: true });
     } catch (err) {
       // Two saves at the same moment: the other one won, which is fine.

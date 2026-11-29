@@ -54,6 +54,7 @@ import TalkToSalesPage from './pages/TalkToSalesPage'
 import HelpCenterPage from './pages/HelpCenterPage'
 import FeedbackPage from './pages/FeedbackPage'
 import SettingsPage from './pages/SettingsPage'
+import NotificationsPage from './pages/NotificationsPage'
 
 import AdminHelpCenterManagePage from './pages/AdminHelpCenterManagePage'
 import AdminPrivacyPolicyManagePage from './pages/AdminPrivacyPolicyManagePage'
@@ -125,6 +126,7 @@ export default function App() {
       <Route path="/help-center" element={<HelpCenterPage />} />
       <Route path="/feedback" element={<FeedbackPage />} />
       <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+      <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
 
       <Route path="/admin/help-center" element={<ProtectedRoute role="ADMIN"><AdminHelpCenterManagePage /></ProtectedRoute>} />
       <Route path="/admin/privacy-policy" element={<ProtectedRoute role="ADMIN"><AdminPrivacyPolicyManagePage /></ProtectedRoute>} />
