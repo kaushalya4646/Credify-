@@ -8,8 +8,9 @@ const {
   createCertification,
   updateCertification,
   deleteCertification,
+  exportMyData,
 } = require("../controllers/candidateController");
-const { requireAuth } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -17,6 +18,8 @@ const router = express.Router();
 // so no role check is needed (non-candidates get 404: no profile).
 // Only /me routes exist, so there's nothing for /:id to shadow.
 router.get("/me", requireAuth, getMyProfile);
+// Candidate-only, so recruiters and admins get a clear 403 rather than a 404.
+router.get("/me/export", requireAuth, requireRole("CANDIDATE"), exportMyData);
 router.put("/me", requireAuth, updateMyProfile);
 
 router.post("/me/projects", requireAuth, createProject);

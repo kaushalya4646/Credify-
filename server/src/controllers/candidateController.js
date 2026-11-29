@@ -276,8 +276,144 @@ async function deleteCertification(req, res) {
   }
 }
 
+// GET /api/candidates/me/export — everything the signed-in candidate owns, as a
+// downloadable JSON file. Never includes the password hash or reset tokens.
+async function exportMyData(req, res) {
+  try {
+    const userId = req.user.userId;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        candidateProfile: {
+          include: {
+            targetCareerRole: { select: { name: true } },
+            projects: { select: { name: true, link: true }, orderBy: { name: "asc" } },
+            certifications: { select: { name: true }, orderBy: { name: "asc" } },
+          },
+        },
+        skillVerifications: {
+          include: { skill: { select: { id: true, name: true } } },
+          orderBy: { createdAt: "asc" },
+        },
+        attempts: {
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          include: {
+            assessment: { select: { title: true, passingScore: true, skillId: true, skill: { select: { name: true } } } },
+            answers: {
+              include: { question: { select: { questionText: true, position: true } } },
+            },
+          },
+        },
+        applications: {
+          orderBy: { appliedAt: "asc" },
+          include: {
+            job: {
+              select: {
+                title: true,
+                employmentType: true,
+                city: true,
+                country: true,
+                status: true,
+                recruiter: { select: { recruiterProfile: { select: { companyName: true } } } },
+              },
+            },
+          },
+        },
+        feedback: {
+          select: { category: true, rating: true, message: true, createdAt: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+    if (!user || !user.candidateProfile) return res.status(404).json(PROFILE_NOT_FOUND);
+
+    // Best completed score per skill: the same number the profile shows.
+    const bestBySkill = new Map();
+    for (const a of user.attempts) {
+      if (a.status !== "Completed" || a.score == null) continue;
+      const best = bestBySkill.get(a.assessment.skillId);
+      if (best == null || a.score > best) bestBySkill.set(a.assessment.skillId, a.score);
+    }
+
+    const p = user.candidateProfile;
+    const exportedAt = new Date();
+    const data = {
+      exportedAt,
+      description: "Your Credify data: account, profile, skill verifications, assessment attempts, job applications and feedback.",
+      account: { id: user.id, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt },
+      profile: {
+        bio: p.bio,
+        education: p.education,
+        links: p.links,
+        careerInterests: p.careerInterests,
+        technicalSkills: p.technicalSkills,
+        experienceYears: p.experienceYears,
+        visibility: p.visibility,
+        targetCareerRole: p.targetCareerRole?.name ?? null,
+        createdAt: p.createdAt,
+      },
+      projects: p.projects,
+      certifications: p.certifications.map((c) => c.name),
+      skillVerifications: user.skillVerifications.map((v) => ({
+        credentialId: v.id,
+        skill: v.skill.name,
+        status: v.status,
+        verifiedAt: v.verifiedAt,
+        bestScore: bestBySkill.get(v.skill.id) ?? null,
+      })),
+      assessmentAttempts: user.attempts.map((a) => ({
+        assessment: a.assessment.title,
+        skill: a.assessment.skill.name,
+        status: a.status,
+        score: a.score,
+        passingScore: a.assessment.passingScore,
+        passed: a.score == null ? null : a.score >= a.assessment.passingScore,
+        correctCount: a.correctCount,
+        totalQuestions: a.totalQuestions,
+        timeTakenSeconds: a.timeTakenSeconds,
+        startedAt: a.createdAt,
+        completedAt: a.completedAt,
+        // The candidate's own answers (not the answer key).
+        answers: [...a.answers]
+          .sort((x, y) => x.question.position - y.question.position)
+          .map((ans) => ({ question: ans.question.questionText, answer: ans.answer, isCorrect: ans.isCorrect })),
+      })),
+      jobApplications: user.applications.map((app) => ({
+        job: app.job.title,
+        company: app.job.recruiter.recruiterProfile?.companyName ?? null,
+        employmentType: app.job.employmentType,
+        location: `${app.job.city}, ${app.job.country}`,
+        jobStatus: app.job.status,
+        status: app.status,
+        appliedAt: app.appliedAt,
+        updatedAt: app.updatedAt,
+      })),
+      feedback: user.feedback,
+    };
+
+    const filename = `credify-data-${exportedAt.toISOString().slice(0, 10)}.json`;
+    res.set({
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      // The frontend is on another origin, so the filename header must be exposed to it.
+      "Access-Control-Expose-Headers": "Content-Disposition",
+      "Cache-Control": "no-store",
+    });
+    res.send(JSON.stringify(data, null, 2));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not export your data." });
+  }
+}
+
 module.exports = {
   getMyProfile,
+  exportMyData,
   updateMyProfile,
   createProject,
   updateProject,

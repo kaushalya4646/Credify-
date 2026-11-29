@@ -318,6 +318,21 @@ export default function CandidateProfilePage() {
     );
   }
 
+  // ---- Download my data ----
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  async function downloadMyData() {
+    setExporting(true);
+    setExportError("");
+    try {
+      await api.download("/api/candidates/me/export");
+    } catch (err) {
+      setExportError(err.message || "Could not download your data.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   // ---- Password ----
   async function changePassword(e) {
     e.preventDefault();
@@ -906,7 +921,17 @@ export default function CandidateProfilePage() {
                 </button>
 
                 <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-4 text-sm">
-                  <a href="#" className="font-semibold text-primary hover:underline">Download my data</a>
+                  <span className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={downloadMyData}
+                      disabled={exporting}
+                      className="font-semibold text-primary hover:underline disabled:opacity-60"
+                    >
+                      {exporting ? "Preparing download…" : "Download my data"}
+                    </button>
+                    {exportError && <span role="alert" className="text-xs text-red-600">{exportError}</span>}
+                  </span>
                   <a href="#" className="font-semibold text-gray-400 hover:underline">Close account</a>
                 </div>
               </div>

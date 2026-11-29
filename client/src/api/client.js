@@ -44,19 +44,53 @@ async function request(method, path, body) {
     // some responses (like DELETE) have no body
   }
 
-  if (!response.ok) {
-    const message = (data && data.error) || "Something went wrong.";
-    // Only for signed-in requests: someone trying to log in just sees the message.
-    if (token && data && data.code === "ACCOUNT_SUSPENDED") {
-      forceLogout("Your account has been suspended. Contact an administrator if you think this is a mistake.");
-    }
-    if (token && data && data.code === "PLATFORM_DISABLED") {
-      forceLogout("Credify is under maintenance. Please try again later.");
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) failRequest(data, token);
 
   return data;
+}
+
+// Throws the API's error message; signed-in requests that hit a suspension or
+// maintenance mode also sign the user out.
+function failRequest(data, token) {
+  const message = (data && data.error) || "Something went wrong.";
+  // Only for signed-in requests: someone trying to log in just sees the message.
+  if (token && data && data.code === "ACCOUNT_SUSPENDED") {
+    forceLogout("Your account has been suspended. Contact an administrator if you think this is a mistake.");
+  }
+  if (token && data && data.code === "PLATFORM_DISABLED") {
+    forceLogout("Credify is under maintenance. Please try again later.");
+  }
+  throw new Error(message);
+}
+
+// Fetches a file the API sends as an attachment (e.g. a data export) and opens
+// the browser's save dialog with the server's filename. Returns that filename.
+async function download(path) {
+  const token = getToken();
+  const response = await fetch(`${BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      // no JSON error body
+    }
+    failRequest(data, token);
+  }
+  const blob = await response.blob();
+  const match = /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") || "");
+  const filename = match ? match[1] : "download";
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
 }
 
 export const api = {
@@ -64,4 +98,5 @@ export const api = {
   post: (path, body) => request("POST", path, body),
   put: (path, body) => request("PUT", path, body),
   delete: (path) => request("DELETE", path),
+  download,
 };
