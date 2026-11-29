@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import LogoutLink from "../components/LogoutLink";
+import NotificationsMenu from "../components/NotificationsMenu";
 import { api } from "../api/client";
 
 const navItems = [
@@ -125,12 +126,15 @@ export default function MyJobsPage() {
             <h1 className="text-2xl font-semibold text-slate-900">My Jobs</h1>
             <p className="text-sm text-slate-500 mt-1">Manage the job vacancies you've posted.</p>
           </div>
-          <Link
-            to="/recruiter/jobs/create"
-            className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
-          >
-            Create job
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              to="/recruiter/jobs/create"
+              className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+            >
+              Create job
+            </Link>
+            <NotificationsMenu />
+          </div>
         </header>
 
         <main className="p-10 space-y-6">

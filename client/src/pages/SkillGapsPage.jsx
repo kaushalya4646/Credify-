@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import NotificationsMenu from "../components/NotificationsMenu";
 import { api } from "../api/client";
 
 const navItems = [
@@ -95,13 +96,17 @@ export default function SkillGapsPage() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col lg:ml-60">
-        <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
+        <header className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-4 lg:px-10">
           <div>
             <h1 className="text-xl font-semibold text-gray-900">Skill Gap Analysis</h1>
             <p className="text-sm text-gray-500">
               See how your verified skills compare to your target career role.
             </p>
           </div>
+          <NotificationsMenu />
+        </header>
+
+        <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
 
           {loading ? (
             <p className="py-10 text-center text-sm text-gray-500">Loading…</p>
