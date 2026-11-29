@@ -5,6 +5,7 @@ import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
+import TwoFactorToggle from "../components/TwoFactorToggle";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -143,7 +144,6 @@ export default function AdminProfilePage() {
   const [passwordError, setPasswordError] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
-  const [twoFactorMessage, setTwoFactorMessage] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
 
   // header dropdown state: 'help' | 'notifications' | 'profile' | null
@@ -230,11 +230,6 @@ export default function AdminProfilePage() {
     } finally {
       setSavingPassword(false);
     }
-  }
-
-  // No two-factor system exists yet, so this only says so.
-  function showTwoFactorUnavailable() {
-    setTwoFactorMessage("Two-factor authentication isn't available yet.");
   }
 
   const displayName = profile?.name || "";
@@ -433,31 +428,11 @@ export default function AdminProfilePage() {
                 Change password
               </button>
               <div className="border-t border-slate-100 pt-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      Two-factor authentication
-                    </p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Not available yet.
-                    </p>
-                  </div>
-                  {/* Always shown off and greyed out: there's no 2FA system behind it. */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked="false"
-                    aria-disabled="true"
-                    aria-label="Two-factor authentication (not available)"
-                    onClick={showTwoFactorUnavailable}
-                    className="w-10 h-5.5 rounded-full relative bg-slate-200 opacity-60 cursor-not-allowed"
-                  >
-                    <span className="absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white" />
-                  </button>
-                </div>
-                {twoFactorMessage && (
-                  <p role="status" className="mt-2 text-xs text-slate-600">{twoFactorMessage}</p>
-                )}
+                {/* Same setting as on the Settings page (PUT /api/auth/2fa). */}
+                <TwoFactorToggle
+                  enabled={profile.twoFactorEnabled}
+                  onChange={(on) => setProfile((p) => ({ ...p, twoFactorEnabled: on }))}
+                />
               </div>
             </section>
           </div>

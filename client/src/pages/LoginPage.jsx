@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, LOGIN_NOTICE_KEY } from '../api/client'
 import { useAuth } from '../context/AuthContext'
+import { PENDING_2FA_KEY } from './TwoFactorVerificationPage'
 
 const emailPattern = /^\S+@\S+\.\S+$/
 
@@ -55,6 +56,14 @@ export default function LoginPage() {
         email: form.email.trim(),
         password: form.password,
       })
+
+      // Two-factor accounts: no session yet; the code page finishes signing in.
+      if (result.requires2FA) {
+        const pending = { pendingToken: result.pendingToken, email: result.email, expiresAt: result.expiresAt }
+        sessionStorage.setItem(PENDING_2FA_KEY, JSON.stringify(pending))
+        navigate('/login/verify', { state: pending })
+        return
+      }
 
       login(result)
 

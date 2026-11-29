@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import TwoFactorToggle from "../components/TwoFactorToggle";
 
 const MIN_PASSWORD_LENGTH = 8;
 const NOTIFICATION_SETTINGS = [
@@ -197,6 +198,15 @@ export default function SettingsPage() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <h3 className="font-medium text-slate-900">Security</h3>
+                <TwoFactorToggle
+                  enabled={form.twoFactorEnabled}
+                  onChange={(on) => setForm((f) => ({ ...f, twoFactorEnabled: on }))}
+                />
+                <p className="text-xs text-slate-500">Saved as soon as you switch it; you don't need to press Save changes.</p>
               </div>
 
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">

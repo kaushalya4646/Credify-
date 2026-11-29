@@ -19,6 +19,11 @@ async function requireAuth(req, res, next) {
   } catch (err) {
     return res.status(401).json({ error: "Invalid or expired token." });
   }
+  // Special-purpose tokens (e.g. "pending-2fa" during a two-factor sign-in)
+  // are not sessions.
+  if (decoded.purpose) {
+    return res.status(401).json({ error: "Invalid or expired token." });
+  }
 
   try {
     const user = await prisma.user.findUnique({

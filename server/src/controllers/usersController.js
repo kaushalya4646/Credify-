@@ -10,6 +10,7 @@ const SETTINGS_SELECT = {
   pushNotifications: true,
   assessmentReminders: true,
   marketingEmails: true,
+  twoFactorEnabled: true, // read-only here; changed through PUT /api/auth/2fa
 };
 
 // GET /api/users/me/settings (any signed-in role). The email is read-only:

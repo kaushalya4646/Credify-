@@ -31,6 +31,7 @@ model User {
   pushNotifications   Boolean  @default(true)
   assessmentReminders Boolean  @default(true)
   marketingEmails     Boolean  @default(false)
+  twoFactorEnabled    Boolean  @default(false) // email a 6-digit code at sign-in
   createdAt    DateTime @default(now())
   candidateProfile CandidateProfile?
   recruiterProfile RecruiterProfile?
@@ -43,6 +44,7 @@ model User {
   feedback            Feedback[]
   passwordResetTokens PasswordResetToken[]
   notifications       Notification[]
+  twoFactorCodes      TwoFactorCode[]
 }
   
 model CandidateProfile {
@@ -341,4 +343,20 @@ model Notification {
 
   @@index([userId, read])
   @@index([userId, createdAt])
+}
+
+// A sign-in code emailed for two-factor authentication. Only a bcrypt hash is
+// stored; it expires after 5 minutes, works once, and stops working after
+// 5 wrong guesses.
+model TwoFactorCode {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  attempts  Int      @default(0) // wrong guesses against this code
+  createdAt DateTime @default(now())
+
+  @@index([userId, used])
 }

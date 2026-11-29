@@ -417,7 +417,7 @@ async function getReports(req, res) {
 async function adminProfile(userId) {
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, createdAt: true, twoFactorEnabled: true },
   });
 }
 

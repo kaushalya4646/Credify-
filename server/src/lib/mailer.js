@@ -23,7 +23,12 @@ function getTransport() {
 }
 
 // Sends one email from the configured account. Rejects if sending fails.
+// EMAIL_DISABLED=true (development/testing only) skips sending and logs it.
 async function sendMail({ to, subject, text, html }) {
+  if (process.env.EMAIL_DISABLED === "true") {
+    console.log(`[EMAIL_DISABLED] Not sending "${subject}".`);
+    return { messageId: "email-disabled" };
+  }
   return getTransport().sendMail({
     from: `"Credify" <${process.env.EMAIL_USER.trim()}>`,
     to,

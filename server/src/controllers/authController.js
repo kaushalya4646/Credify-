@@ -3,7 +3,7 @@ const bcrypt = require("bcrypt");
 const prisma = require("../lib/prisma");
 const jwt = require("jsonwebtoken");
 const { getSettings } = require("../lib/settings");
-const { sendMail } = require("../lib/mailer");
+const { sendMail, isEmailConfigured } = require("../lib/mailer");
 
 async function register(req, res) {
   try {
@@ -80,22 +80,20 @@ async function login(req, res) {
       return res.status(503).json({ error: "Credify is under maintenance. Please try again later.", code: "PLATFORM_DISABLED" });
     }
 
-    const token = jwt.sign(
-      { userId: user.id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: `${settings.sessionTimeoutMinutes}m` }
-    );
+    // Two-factor accounts get a short-lived "pending" token and an emailed code
+    // instead of a session; POST /api/auth/verify-2fa finishes signing in.
+    if (user.twoFactorEnabled) {
+      let expiresAt;
+      try {
+        expiresAt = await issueTwoFactorCode(user);
+      } catch (err) {
+        console.error(`Sign-in code email for user ${user.id} failed:`, err.message);
+        return res.status(502).json({ error: "We couldn't send your sign-in code. Please try again." });
+      }
+      return res.json({ requires2FA: true, pendingToken: pendingTokenFor(user), email: maskEmail(user.email), expiresAt });
+    }
 
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        theme: user.theme, // applied app-wide as soon as they sign in
-      },
-    });
+    res.json(loginResponse(user, settings));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Something went wrong during login." });
@@ -285,4 +283,226 @@ async function resetPassword(req, res) {
   }
 }
 
-module.exports = { register, login, me, changePassword, forgotPassword, checkResetToken, resetPassword };
+// ---- Two-factor authentication (emailed 6-digit code) ----
+
+const TWO_FACTOR_CODE_TTL_MS = 5 * 60 * 1000; // matches the countdown on the verify page
+const PENDING_2FA_TTL = "10m";
+const MAX_CODE_ATTEMPTS = 5;
+const RESEND_COOLDOWN_MS = 30 * 1000;
+const PENDING_EXPIRED = { error: "Your sign-in has expired. Please log in again.", code: "PENDING_2FA_EXPIRED" };
+
+// "kaushalya@gmail.com" -> "ka***@gmail.com": enough to recognise, not the full address.
+function maskEmail(email) {
+  const [local, domain] = String(email).split("@");
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+// The normal signed-in response: a session token plus the user.
+function loginResponse(user, settings) {
+  const token = jwt.sign({ userId: user.id, role: user.role }, process.env.JWT_SECRET, {
+    expiresIn: `${settings.sessionTimeoutMinutes}m`,
+  });
+  return {
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      theme: user.theme, // applied app-wide as soon as they sign in
+    },
+  };
+}
+
+// Same checks as login, repeated when 2FA finishes (an admin may have
+// suspended the account or the platform may have gone into maintenance).
+async function signInBlocked(user) {
+  if (!user.isActive) {
+    return { status: 403, body: { error: "This account has been suspended. Contact an administrator.", code: "ACCOUNT_SUSPENDED" } };
+  }
+  const settings = await getSettings();
+  if (settings.platformDisabled && user.role !== "ADMIN") {
+    return { status: 503, body: { error: "Credify is under maintenance. Please try again later.", code: "PLATFORM_DISABLED" } };
+  }
+  return { settings };
+}
+
+// Retires any open codes, stores a new one (hashed) and emails it.
+// Throws if the email can't be sent; the new code is removed in that case.
+async function issueTwoFactorCode(user) {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  const expiresAt = new Date(Date.now() + TWO_FACTOR_CODE_TTL_MS);
+  const [, created] = await prisma.$transaction([
+    prisma.twoFactorCode.updateMany({ where: { userId: user.id, used: false }, data: { used: true } }),
+    prisma.twoFactorCode.create({ data: { userId: user.id, codeHash: await bcrypt.hash(code, 10), expiresAt } }),
+  ]);
+  try {
+    await sendMail({
+      to: user.email,
+      subject: "Your Credify sign-in code",
+      text: [
+        `Hi ${user.name},`,
+        "",
+        `Your Credify sign-in code is: ${code}`,
+        "",
+        "It expires in 5 minutes and can only be used once.",
+        "If you didn't just try to sign in, someone may know your password: change it from your Settings page.",
+      ].join("\n"),
+      html: `
+        <p>Hi ${escapeHtml(user.name)},</p>
+        <p>Your Credify sign-in code is:</p>
+        <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:12px 0">${code}</p>
+        <p style="color:#64748b;font-size:13px">It expires in 5 minutes and can only be used once.<br>
+        If you didn't just try to sign in, someone may know your password: change it from your Settings page.</p>`,
+    });
+  } catch (err) {
+    await prisma.twoFactorCode.delete({ where: { id: created.id } }).catch(() => {});
+    throw err;
+  }
+  console.log(`Sign-in code emailed for user ${user.id}.`);
+  return expiresAt;
+}
+
+function pendingTokenFor(user) {
+  return jwt.sign({ userId: user.id, purpose: "pending-2fa" }, process.env.JWT_SECRET, { expiresIn: PENDING_2FA_TTL });
+}
+
+// The user id inside a valid pending-2FA token, or null.
+function readPendingToken(token) {
+  try {
+    const decoded = jwt.verify(String(token || ""), process.env.JWT_SECRET);
+    return decoded.purpose === "pending-2fa" ? decoded.userId : null;
+  } catch {
+    return null;
+  }
+}
+
+// POST /api/auth/verify-2fa { pendingToken, code }
+async function verifyTwoFactor(req, res) {
+  try {
+    const { pendingToken, code } = req.body || {};
+    const userId = readPendingToken(pendingToken);
+    if (!userId) return res.status(401).json(PENDING_EXPIRED);
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: "Enter the 6-digit code from your email." });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.twoFactorEnabled) return res.status(401).json(PENDING_EXPIRED);
+
+    const latest = await prisma.twoFactorCode.findFirst({
+      where: { userId, used: false },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!latest) {
+      return res.status(400).json({ error: "This code is no longer valid. Request a new one.", code: "CODE_INVALID" });
+    }
+    if (latest.expiresAt <= new Date()) {
+      return res.status(400).json({ error: "This code has expired. Request a new one.", code: "CODE_EXPIRED" });
+    }
+    if (!(await bcrypt.compare(code, latest.codeHash))) {
+      // Count the miss; after too many, this code stops working.
+      const attempts = latest.attempts + 1;
+      await prisma.twoFactorCode.update({
+        where: { id: latest.id },
+        data: { attempts, ...(attempts >= MAX_CODE_ATTEMPTS ? { used: true } : {}) },
+      });
+      if (attempts >= MAX_CODE_ATTEMPTS) {
+        return res.status(400).json({ error: "Too many incorrect codes. Request a new one.", code: "CODE_LOCKED" });
+      }
+      const left = MAX_CODE_ATTEMPTS - attempts;
+      return res.status(400).json({ error: `That code is incorrect. ${left} attempt${left === 1 ? "" : "s"} left.`, code: "CODE_WRONG" });
+    }
+
+    // Use it up first, so the same code can't sign in twice.
+    const claimed = await prisma.twoFactorCode.updateMany({ where: { id: latest.id, used: false }, data: { used: true } });
+    if (claimed.count === 0) {
+      return res.status(400).json({ error: "This code is no longer valid. Request a new one.", code: "CODE_INVALID" });
+    }
+
+    const blocked = await signInBlocked(user);
+    if (blocked.status) return res.status(blocked.status).json(blocked.body);
+    res.json(loginResponse(user, blocked.settings));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not verify your code." });
+  }
+}
+
+// POST /api/auth/resend-2fa { pendingToken }
+async function resendTwoFactor(req, res) {
+  try {
+    const userId = readPendingToken(req.body?.pendingToken);
+    if (!userId) return res.status(401).json(PENDING_EXPIRED);
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.twoFactorEnabled) return res.status(401).json(PENDING_EXPIRED);
+
+    const last = await prisma.twoFactorCode.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
+    const waitMs = last ? RESEND_COOLDOWN_MS - (Date.now() - last.createdAt.getTime()) : 0;
+    if (waitMs > 0) {
+      const seconds = Math.ceil(waitMs / 1000);
+      return res.status(429).json({ error: `Please wait ${seconds} second${seconds === 1 ? "" : "s"} before requesting another code.` });
+    }
+
+    let expiresAt;
+    try {
+      expiresAt = await issueTwoFactorCode(user);
+    } catch (err) {
+      console.error(`Sign-in code email for user ${user.id} failed:`, err.message);
+      return res.status(502).json({ error: "We couldn't send a new code. Please try again." });
+    }
+    res.json({ message: "We've sent you a new code.", email: maskEmail(user.email), expiresAt });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not send a new code." });
+  }
+}
+
+// PUT /api/auth/2fa { enabled, password } (signed in). Turning it on is
+// immediate; turning it off needs the current password, so a hijacked
+// session can't quietly remove the protection.
+async function setTwoFactor(req, res) {
+  try {
+    const { enabled, password } = req.body || {};
+    if (typeof enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false." });
+
+    if (enabled) {
+      // Without working email the user couldn't sign in again.
+      if (!isEmailConfigured() && process.env.EMAIL_DISABLED !== "true") {
+        return res.status(503).json({ error: "Two-factor authentication needs email sending to be set up on the server." });
+      }
+      await prisma.user.update({ where: { id: req.user.userId }, data: { twoFactorEnabled: true } });
+      return res.json({ twoFactorEnabled: true });
+    }
+
+    if (typeof password !== "string" || !password) {
+      return res.status(400).json({ error: "Enter your password to turn off two-factor authentication." });
+    }
+    const user = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { passwordHash: true } });
+    if (!user) return res.status(404).json({ error: "Account not found." });
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      return res.status(401).json({ error: "Password is incorrect." });
+    }
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: req.user.userId }, data: { twoFactorEnabled: false } }),
+      prisma.twoFactorCode.updateMany({ where: { userId: req.user.userId, used: false }, data: { used: true } }),
+    ]);
+    res.json({ twoFactorEnabled: false });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not update two-factor authentication." });
+  }
+}
+
+module.exports = {
+  register,
+  login,
+  me,
+  changePassword,
+  forgotPassword,
+  checkResetToken,
+  resetPassword,
+  verifyTwoFactor,
+  resendTwoFactor,
+  setTwoFactor,
+};
