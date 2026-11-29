@@ -93,6 +93,7 @@ async function login(req, res) {
         email: user.email,
         name: user.name,
         role: user.role,
+        theme: user.theme, // applied app-wide as soon as they sign in
       },
     });
   } catch (err) {
@@ -116,6 +117,7 @@ async function me(req, res) {
       email: user.email,
       name: user.name,
       role: user.role,
+      theme: user.theme,
     });
   } catch (err) {
     console.error(err);

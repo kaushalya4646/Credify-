@@ -25,6 +25,12 @@ model User {
   name         String
   role         Role
   isActive     Boolean  @default(true)
+  // Personal settings (Settings page)
+  theme               String   @default("light") // "light" | "dark" | "system"
+  emailNotifications  Boolean  @default(true)
+  pushNotifications   Boolean  @default(true)
+  assessmentReminders Boolean  @default(true)
+  marketingEmails     Boolean  @default(false)
   createdAt    DateTime @default(now())
   candidateProfile CandidateProfile?
   recruiterProfile RecruiterProfile?

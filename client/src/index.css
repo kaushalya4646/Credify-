@@ -10,3 +10,68 @@
 html {
   scroll-behavior: smooth;
 }
+
+/* ---- Dark mode ----
+   Turned on by the "dark" class on <html> (ThemeController, plus a small script
+   in index.html so the first paint is already right). dark: utilities work too. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html.dark {
+  color-scheme: dark; /* native controls, scrollbars, dropdown lists */
+  background-color: #0b1220;
+}
+
+/* Pages have no dark styles of their own, so the most common light utilities
+   get dark equivalents here. In the utilities layer so normal specificity
+   applies (hover tints still win over the base background). */
+@layer utilities {
+  /* page backgrounds */
+  .dark :is(.bg-slate-50, .bg-gray-50, .bg-\[\#F5F7FB\], .bg-\[\#f6f8fb\]) {
+    background-color: #0b1220;
+  }
+  /* cards, headers, sidebars */
+  .dark .bg-white {
+    background-color: #111827;
+  }
+  .dark :is(.bg-slate-100, .bg-gray-100) {
+    background-color: #1f2937;
+  }
+  /* light-blue selected states and chips (active nav item, chosen options) */
+  .dark .bg-blue-50 {
+    background-color: rgb(37 99 235 / 0.18);
+  }
+  .dark :is(.hover\:bg-slate-50, .hover\:bg-gray-50, .hover\:bg-slate-100):hover {
+    background-color: #1f2937;
+  }
+
+  /* text */
+  .dark :is(.text-slate-900, .text-gray-900, .text-slate-800) {
+    color: #f1f5f9;
+  }
+  .dark :is(.text-slate-700, .text-gray-700) {
+    color: #cbd5e1;
+  }
+  .dark :is(.text-slate-600, .text-gray-600) {
+    color: #a7b2c3;
+  }
+  .dark :is(.text-slate-500, .text-gray-500) {
+    color: #94a3b8;
+  }
+  .dark :is(.text-slate-400, .text-gray-400) {
+    color: #7c8aa0;
+  }
+
+  /* borders and dividers */
+  .dark :is(.border-slate-100, .border-gray-100) {
+    border-color: #1f2937;
+  }
+  .dark :is(.divide-slate-100, .divide-gray-100) > :not(:last-child) {
+    border-color: #1f2937;
+  }
+  .dark :is(.border-slate-200, .border-gray-200) {
+    border-color: #273244;
+  }
+  .dark :is(.border-slate-300, .border-gray-300) {
+    border-color: #334155;
+  }
+}

@@ -8,6 +8,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Credify</title>
+    <script>
+      // Apply the saved theme before the app loads, so dark mode doesn't flash white.
+      try {
+        var theme = (JSON.parse(localStorage.getItem("credify_user") || "null") || {}).theme;
+        if (theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
