@@ -305,3 +305,17 @@ model PasswordResetToken {
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
 }
+
+// Contact, demo-request and careers forms from the public site (no account needed).
+model MarketingSubmission {
+  id        String   @id @default(uuid())
+  type      String   // "contact" | "demo" | "careers"
+  name      String
+  email     String
+  message   String?
+  company   String?  // demo requests
+  teamSize  String?  // demo requests
+  jobTitle  String?  // careers: the opening applied for
+  role      String?  // contact form: "candidate" | "employer"
+  createdAt DateTime @default(now())
+}

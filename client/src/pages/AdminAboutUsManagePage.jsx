@@ -13,6 +13,7 @@ const navItems = [
   { label: "Assessments", path: "/admin/assessments" },
   { label: "Reports", path: "/admin/reports" },
   { label: "Feedback", path: "/admin/feedback" },
+  { label: "Submissions", path: "/admin/marketing-submissions" },
   { label: "System Settings", path: "/admin/settings" },
 ];
 

@@ -718,7 +718,7 @@ export default function CandidateProfilePage() {
                   ) : (
                     <div className="mt-5 space-y-4">
                       {verifiedSkills.map((s) => (
-                        <div key={s.skillName}>
+                        <div key={s.credentialId}>
                           <div className="flex items-center justify-between text-sm">
                             <span className="flex items-center gap-2 font-medium text-gray-900">
                               {s.skillName}
@@ -736,6 +736,7 @@ export default function CandidateProfilePage() {
                               <div className="h-1.5 rounded-full bg-primary" style={{ width: `${s.score}%` }} />
                             </div>
                           )}
+                          <CredentialId id={s.credentialId} />
                         </div>
                       ))}
                     </div>
@@ -1202,6 +1203,30 @@ export default function CandidateProfilePage() {
           </form>
         </Modal>
       )}
+    </div>
+  );
+}
+
+// The verification's own id: anyone can check it on the public Verify Credentials page.
+function CredentialId({ id }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+      <span>Credential ID:</span>
+      <code data-credential-id={id} className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-gray-700 break-all">{id}</code>
+      <button type="button" onClick={copy} aria-label={`Copy credential ID ${id}`} className="font-semibold text-primary hover:underline">
+        {copied ? "Copied ✓" : "Copy"}
+      </button>
+      <Link to="/verify-credentials" className="text-gray-400 hover:text-primary hover:underline">How it's checked</Link>
     </div>
   );
 }

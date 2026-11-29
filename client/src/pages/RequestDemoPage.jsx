@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../api/client'
 
 const highlights = [
   'Live candidate search & filtering',
@@ -11,10 +12,26 @@ const highlights = [
 
 export default function RequestDemoPage() {
   const [submitted, setSubmitted] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', company: '', teamSize: '1–10' })
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const update = (field) => (e) => {
+    setError('')
+    setForm((f) => ({ ...f, [field]: e.target.value }))
+  }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    setSubmitted(true)
+    setError('')
+    setSending(true)
+    try {
+      await api.post('/api/marketing-submissions', { type: 'demo', ...form })
+      setSubmitted(true)
+    } catch (err) {
+      setError(err.message || 'Could not send your request. Please try again.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -38,27 +55,28 @@ export default function RequestDemoPage() {
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">FULL NAME</label>
-                  <input required className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                  <input required value={form.name} onChange={update('name')} aria-label="Full name" className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">WORK EMAIL</label>
-                  <input type="email" required className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                  <input type="email" required value={form.email} onChange={update('email')} aria-label="Work email" className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">COMPANY</label>
-                  <input required className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                  <input required value={form.company} onChange={update('company')} aria-label="Company" className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">TEAM SIZE</label>
-                  <select className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  <select value={form.teamSize} onChange={update('teamSize')} aria-label="Team size" className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30">
                     <option>1–10</option>
                     <option>11–50</option>
                     <option>51–200</option>
                     <option>200+</option>
                   </select>
                 </div>
-                <button type="submit" className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark">
-                  Request demo
+                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                <button type="submit" disabled={sending} className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-60">
+                  {sending ? 'Sending…' : 'Request demo'}
                 </button>
               </form>
             )}

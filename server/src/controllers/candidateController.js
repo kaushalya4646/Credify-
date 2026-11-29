@@ -78,6 +78,7 @@ async function getMyProfile(req, res) {
       projects: p.projects,
       certifications: p.certifications,
       verifiedSkills: user.skillVerifications.map((v) => ({
+        credentialId: v.id, // shareable; anyone can check it on the Verify Credentials page
         skillName: v.skill.name,
         // null if there's no completed attempt for this skill.
         score: bestBySkill.get(v.skillId) ?? null,

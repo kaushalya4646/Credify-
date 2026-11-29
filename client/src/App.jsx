@@ -60,6 +60,7 @@ import AdminPrivacyPolicyManagePage from './pages/AdminPrivacyPolicyManagePage'
 import AdminTermsOfServiceManagePage from './pages/AdminTermsOfServiceManagePage'
 import AdminAboutUsManagePage from './pages/AdminAboutUsManagePage'
 import AdminFeedbackPage from './pages/AdminFeedbackPage'
+import AdminMarketingSubmissionsPage from './pages/AdminMarketingSubmissionsPage'
 import AdminProfilePage from './pages/AdminProfilePage'
 
 export default function App() {
@@ -130,6 +131,7 @@ export default function App() {
       <Route path="/admin/terms-of-service" element={<ProtectedRoute role="ADMIN"><AdminTermsOfServiceManagePage /></ProtectedRoute>} />
       <Route path="/admin/about-us" element={<ProtectedRoute role="ADMIN"><AdminAboutUsManagePage /></ProtectedRoute>} />
       <Route path="/admin/feedback" element={<ProtectedRoute role="ADMIN"><AdminFeedbackPage /></ProtectedRoute>} />
+      <Route path="/admin/marketing-submissions" element={<ProtectedRoute role="ADMIN"><AdminMarketingSubmissionsPage /></ProtectedRoute>} />
       <Route path="/admin/profile" element={<ProtectedRoute role="ADMIN"><AdminProfilePage /></ProtectedRoute>} />
 
     </Routes>

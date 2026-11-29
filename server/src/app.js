@@ -12,6 +12,7 @@ const settingsRoutes = require("./routes/settingsRoutes");
 const jobsRoutes = require("./routes/jobsRoutes");
 const savedCandidatesRoutes = require("./routes/savedCandidatesRoutes");
 const feedbackRoutes = require("./routes/feedbackRoutes");
+const { submissionsRouter: marketingSubmissionsRoutes, verifyRouter: verifyRoutes } = require("./routes/marketingRoutes");
 
 const app = express();
 
@@ -34,5 +35,7 @@ app.use("/api/settings", settingsRoutes);
 app.use("/api/jobs", jobsRoutes);
 app.use("/api/saved-candidates", savedCandidatesRoutes);
 app.use("/api/feedback", feedbackRoutes);
+app.use("/api/marketing-submissions", marketingSubmissionsRoutes);
+app.use("/api/verify", verifyRoutes);
 
 module.exports = app;

@@ -1,13 +1,30 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../api/client'
 
 export default function ContactPage() {
   const [role, setRole] = useState('candidate')
   const [submitted, setSubmitted] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', message: '' })
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const update = (field) => (e) => {
+    setError('')
+    setForm((f) => ({ ...f, [field]: e.target.value }))
+  }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    setSubmitted(true)
+    setError('')
+    setSending(true)
+    try {
+      await api.post('/api/marketing-submissions', { type: 'contact', role, ...form })
+      setSubmitted(true)
+    } catch (err) {
+      setError(err.message || 'Could not send your message. Please try again.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -36,6 +53,9 @@ export default function ContactPage() {
                   <input
                     type="text"
                     required
+                    value={form.name}
+                    onChange={update('name')}
+                    aria-label="Full name"
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                 </div>
@@ -44,6 +64,9 @@ export default function ContactPage() {
                   <input
                     type="email"
                     required
+                    value={form.email}
+                    onChange={update('email')}
+                    aria-label="Email"
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                 </div>
@@ -79,14 +102,19 @@ export default function ContactPage() {
                   <textarea
                     required
                     rows={5}
+                    value={form.message}
+                    onChange={update('message')}
+                    aria-label="Message"
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
                   />
                 </div>
+                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark"
+                  disabled={sending}
+                  className="w-full py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-primary-dark disabled:opacity-60"
                 >
-                  Send message
+                  {sending ? 'Sending…' : 'Send message'}
                 </button>
               </form>
             )}
