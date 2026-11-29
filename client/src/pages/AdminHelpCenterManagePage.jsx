@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -68,43 +69,29 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-// TODO (backend step): load the live Help Center content from the API instead of this seed data,
-// and PUT/POST changes back to it on save.
-const initialCategories = [
-  {
-    id: "getting-started",
-    title: "Getting started",
-    glyph: "🚀",
-    faqs: [
-      { id: "gs-1", q: "How do I create a Credify account?", a: "Sign up from the landing page and choose whether you're a candidate or a recruiter." },
-      { id: "gs-2", q: "Is Credify free to use?", a: "Candidates can verify skills for free. Recruiters have a free tier with paid plans for higher usage." },
-    ],
-  },
-  {
-    id: "assessments",
-    title: "Assessments",
-    glyph: "📝",
-    faqs: [
-      { id: "as-1", q: "How long does an assessment take?", a: "Most assessments take 20–40 minutes depending on the number of questions." },
-    ],
-  },
-  {
-    id: "verification",
-    title: "Verification",
-    glyph: "✅",
-    faqs: [
-      { id: "ver-1", q: "How is a skill marked verified?", a: "A skill is verified once you pass its related assessment with a sufficient score." },
-    ],
-  },
-];
+
+// Server data -> the shape this page renders (faqs as { q, a }).
+function toUi(categories) {
+  return categories.map((c) => ({
+    id: c.id,
+    title: c.title,
+    description: c.description || "",
+    glyph: c.glyph || "",
+    faqs: c.faqs.map((f) => ({ id: f.id, q: f.question, a: f.answer })),
+  }));
+}
 
 export default function AdminHelpCenterManagePage() {
   const { user: currentUser } = useAuth(); // for the header name
-  const [categories, setCategories] = useState(initialCategories);
-  const [selectedId, setSelectedId] = useState(initialCategories[0].id);
+  const [categories, setCategories] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
   const [categoryModal, setCategoryModal] = useState(null); // { mode: 'add' | 'edit', data }
   const [faqModal, setFaqModal] = useState(null); // { mode: 'add' | 'edit', data }
   const [savedMessage, setSavedMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [openMenu, setOpenMenu] = useState(null);
   const menuRef = useRef(null);
@@ -119,54 +106,81 @@ export default function AdminHelpCenterManagePage() {
     setOpenMenu((m) => (m === name ? null : name));
   }
 
-  const selected = categories.find((c) => c.id === selectedId) || categories[0];
+  useEffect(() => {
+    api
+      .get("/api/content/help-center")
+      .then((d) => {
+        const ui = toUi(d.categories);
+        setCategories(ui);
+        setSelectedId(ui[0]?.id ?? null);
+      })
+      .catch((err) => setError(err.message || "Could not load the Help Center."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const selected = categories.find((c) => c.id === selectedId) || categories[0] || null;
 
   function flashSaved() {
     setSavedMessage("Saved.");
     setTimeout(() => setSavedMessage(""), 2500);
   }
 
-  function saveCategory(form) {
+  // Every change is saved straight away. The page then shows exactly what the
+  // server returned; "Saved." only appears once that worked.
+  async function run(request) {
+    setBusy(true);
+    setError("");
+    setSavedMessage("");
+    try {
+      const d = await request();
+      const ui = toUi(d.categories);
+      setCategories(ui);
+      flashSaved();
+      return ui;
+    } catch (err) {
+      setError(err.message || "Something went wrong. Nothing was changed.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCategory(form) {
+    const body = { title: form.title, description: form.description, glyph: form.glyph };
     if (categoryModal.mode === "add") {
-      const id = form.title.toLowerCase().replace(/\s+/g, "-") + "-" + Date.now();
-      setCategories((prev) => [...prev, { id, title: form.title, glyph: form.glyph || "📁", faqs: [] }]);
-      setSelectedId(id);
+      const ui = await run(() => api.post("/api/admin/content/help-center/categories", body));
+      if (!ui) return;
+      setSelectedId(ui[ui.length - 1].id); // new categories go last
     } else {
-      setCategories((prev) =>
-        prev.map((c) => (c.id === form.id ? { ...c, title: form.title, glyph: form.glyph } : c)),
-      );
+      if (!(await run(() => api.put(`/api/admin/content/help-center/categories/${form.id}`, body)))) return;
     }
     setCategoryModal(null);
-    flashSaved();
   }
 
-  function removeCategory(id) {
-    setCategories((prev) => prev.filter((c) => c.id !== id));
-    if (selectedId === id && categories.length > 1) {
-      setSelectedId(categories.find((c) => c.id !== id).id);
-    }
-    flashSaved();
+  async function removeCategory(id) {
+    const ui = await run(() => api.delete(`/api/admin/content/help-center/categories/${id}`));
+    setConfirmingDelete(false);
+    if (ui && selectedId === id) setSelectedId(ui[0]?.id ?? null);
   }
 
-  function saveFaq(form) {
-    setCategories((prev) =>
-      prev.map((c) => {
-        if (c.id !== selected.id) return c;
-        if (faqModal.mode === "add") {
-          return { ...c, faqs: [...c.faqs, { id: "faq-" + Date.now(), q: form.q, a: form.a }] };
-        }
-        return { ...c, faqs: c.faqs.map((f) => (f.id === form.id ? { ...f, q: form.q, a: form.a } : f)) };
-      }),
-    );
-    setFaqModal(null);
-    flashSaved();
+  function moveCategory(id, direction) {
+    return run(() => api.put(`/api/admin/content/help-center/categories/${id}/move`, { direction }));
+  }
+
+  async function saveFaq(form) {
+    const body = { question: form.q, answer: form.a };
+    const ok = faqModal.mode === "add"
+      ? await run(() => api.post(`/api/admin/content/help-center/categories/${selected.id}/faqs`, body))
+      : await run(() => api.put(`/api/admin/content/help-center/faqs/${form.id}`, body));
+    if (ok) setFaqModal(null);
   }
 
   function removeFaq(faqId) {
-    setCategories((prev) =>
-      prev.map((c) => (c.id !== selected.id ? c : { ...c, faqs: c.faqs.filter((f) => f.id !== faqId) })),
-    );
-    flashSaved();
+    return run(() => api.delete(`/api/admin/content/help-center/faqs/${faqId}`));
+  }
+
+  function moveFaq(faqId, direction) {
+    return run(() => api.put(`/api/admin/content/help-center/faqs/${faqId}/move`, { direction }));
   }
 
   return (
@@ -220,67 +234,90 @@ export default function AdminHelpCenterManagePage() {
 
         <main className="flex-1 space-y-4 px-6 py-8 lg:px-10">
           {savedMessage && (
-            <div className="rounded-lg bg-[#E8F5EE] px-4 py-2 text-sm font-medium text-[#15803D]">{savedMessage}</div>
+            <div role="status" className="rounded-lg bg-[#E8F5EE] px-4 py-2 text-sm font-medium text-[#15803D]">{savedMessage}</div>
           )}
+          {error && !categoryModal && !faqModal && (
+            <div role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm font-medium text-red-700">{error}</div>
+          )}
+          {loading && <p className="py-10 text-center text-sm text-gray-500">Loading…</p>}
 
-          <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+          {!loading && (
+          <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
             <div className="rounded-xl border border-gray-200 bg-white p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-900">Categories</h3>
                 <button
-                  onClick={() => setCategoryModal({ mode: "add", data: { title: "", glyph: "" } })}
+                  onClick={() => { setError(""); setCategoryModal({ mode: "add", data: { title: "", description: "", glyph: "" } }); }}
                   className="text-xs font-semibold text-primary hover:underline"
                 >
                   + Add
                 </button>
               </div>
               <div className="space-y-1">
-                {categories.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => setSelectedId(c.id)}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
-                      c.id === selected.id ? "bg-blue-50 text-primary" : "text-gray-700 hover:bg-gray-50"
-                    }`}
-                  >
-                    <span>{c.glyph}</span>
-                    <span className="flex-1 truncate">{c.title}</span>
-                    <span className="text-xs text-gray-400">{c.faqs.length}</span>
-                  </button>
+                {categories.map((c, i) => (
+                  <div key={c.id} data-category-id={c.id} className="flex items-center gap-1">
+                    <button
+                      onClick={() => { setSelectedId(c.id); setConfirmingDelete(false); }}
+                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium ${
+                        selected && c.id === selected.id ? "bg-blue-50 text-primary" : "text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <span className="w-5 text-center">{c.glyph || <span className="text-gray-300">•</span>}</span>
+                      <span className="flex-1 truncate">{c.title}</span>
+                      <span className="text-xs text-gray-400">{c.faqs.length}</span>
+                    </button>
+                    <button aria-label={`Move ${c.title} up`} onClick={() => moveCategory(c.id, "up")} disabled={busy || i === 0} className="px-1 text-xs font-semibold text-gray-500 disabled:opacity-30">↑</button>
+                    <button aria-label={`Move ${c.title} down`} onClick={() => moveCategory(c.id, "down")} disabled={busy || i === categories.length - 1} className="px-1 text-xs font-semibold text-gray-500 disabled:opacity-30">↓</button>
+                  </div>
                 ))}
+                {categories.length === 0 && <p className="py-4 text-center text-sm text-gray-500">No categories yet.</p>}
               </div>
             </div>
 
+            {selected ? (
             <div className="rounded-xl border border-gray-200 bg-white p-6">
-              <div className="mb-5 flex items-start justify-between">
-                <div>
+              <div className="mb-5 flex items-start justify-between gap-4">
+                <div className="min-w-0">
                   <h2 className="text-lg font-semibold text-gray-900">{selected.glyph} {selected.title}</h2>
+                  {selected.description && <p className="text-sm text-gray-500">{selected.description}</p>}
                   <p className="text-sm text-gray-500">{selected.faqs.length} question{selected.faqs.length !== 1 ? "s" : ""}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 gap-2">
                   <button
-                    onClick={() => setCategoryModal({ mode: "edit", data: { id: selected.id, title: selected.title, glyph: selected.glyph } })}
+                    onClick={() => { setError(""); setCategoryModal({ mode: "edit", data: { id: selected.id, title: selected.title, description: selected.description, glyph: selected.glyph } }); }}
                     className="rounded-lg border border-primary px-3 py-1.5 text-xs font-semibold text-primary"
                   >
                     Edit category
                   </button>
-                  <button
-                    onClick={() => removeCategory(selected.id)}
-                    className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600"
-                  >
-                    Delete category
-                  </button>
+                  {confirmingDelete ? (
+                    <span className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-2 py-1">
+                      <span className="text-xs text-red-700">
+                        Delete{selected.faqs.length ? ` with ${selected.faqs.length} question${selected.faqs.length === 1 ? "" : "s"}` : ""}?
+                      </span>
+                      <button onClick={() => removeCategory(selected.id)} disabled={busy} className="text-xs font-semibold text-red-700 hover:underline">Yes, delete</button>
+                      <button onClick={() => setConfirmingDelete(false)} className="text-xs font-semibold text-gray-600 hover:underline">Cancel</button>
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmingDelete(true)}
+                      className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600"
+                    >
+                      Delete category
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-3">
-                {selected.faqs.map((f) => (
-                  <div key={f.id} className="rounded-lg border border-gray-200 p-4">
+                {selected.faqs.map((f, i) => (
+                  <div key={f.id} data-faq-id={f.id} className="rounded-lg border border-gray-200 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <p className="text-sm font-semibold text-gray-900">{f.q}</p>
                       <div className="flex shrink-0 gap-2">
-                        <button onClick={() => setFaqModal({ mode: "edit", data: f })} className="text-xs font-semibold text-primary hover:underline">Edit</button>
-                        <button onClick={() => removeFaq(f.id)} className="text-xs font-semibold text-red-600 hover:underline">Remove</button>
+                        <button aria-label="Move question up" onClick={() => moveFaq(f.id, "up")} disabled={busy || i === 0} className="text-xs font-semibold text-gray-500 disabled:opacity-30">↑</button>
+                        <button aria-label="Move question down" onClick={() => moveFaq(f.id, "down")} disabled={busy || i === selected.faqs.length - 1} className="text-xs font-semibold text-gray-500 disabled:opacity-30">↓</button>
+                        <button onClick={() => { setError(""); setFaqModal({ mode: "edit", data: f }); }} className="text-xs font-semibold text-primary hover:underline">Edit</button>
+                        <button onClick={() => removeFaq(f.id)} disabled={busy} className="text-xs font-semibold text-red-600 hover:underline">Remove</button>
                       </div>
                     </div>
                     <p className="mt-1 text-sm text-gray-600">{f.a}</p>
@@ -292,13 +329,17 @@ export default function AdminHelpCenterManagePage() {
               </div>
 
               <button
-                onClick={() => setFaqModal({ mode: "add", data: { q: "", a: "" } })}
+                onClick={() => { setError(""); setFaqModal({ mode: "add", data: { q: "", a: "" } }); }}
                 className="mt-4 min-h-11 w-full rounded-lg border border-dashed border-gray-300 text-sm font-semibold text-gray-600 hover:bg-gray-50"
               >
                 + Add question
               </button>
             </div>
+            ) : (
+              <div className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500">Add a category to get started.</div>
+            )}
           </div>
+          )}
         </main>
       </div>
 
@@ -312,24 +353,39 @@ export default function AdminHelpCenterManagePage() {
             className="space-y-4"
           >
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-gray-700">Title</label>
+              <label htmlFor="cat-title" className="mb-1.5 block text-xs font-semibold text-gray-700">Title</label>
               <input
+                id="cat-title"
                 value={categoryModal.data.title}
                 onChange={(e) => setCategoryModal((m) => ({ ...m, data: { ...m.data, title: e.target.value } }))}
                 className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-gray-700">Icon (emoji)</label>
+              <label htmlFor="cat-description" className="mb-1.5 block text-xs font-semibold text-gray-700">Description</label>
+              <textarea
+                id="cat-description"
+                rows={2}
+                value={categoryModal.data.description}
+                onChange={(e) => setCategoryModal((m) => ({ ...m, data: { ...m.data, description: e.target.value } }))}
+                placeholder="Shown on the category's card"
+                className="w-full resize-none rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="cat-glyph" className="mb-1.5 block text-xs font-semibold text-gray-700">Icon (emoji)</label>
               <input
+                id="cat-glyph"
                 value={categoryModal.data.glyph}
                 onChange={(e) => setCategoryModal((m) => ({ ...m, data: { ...m.data, glyph: e.target.value } }))}
                 placeholder="📁"
                 className="w-24 rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
               />
+              <p className="mt-1 text-xs text-gray-500">Leave empty to use the page's built-in icon.</p>
             </div>
-            <button type="submit" className="min-h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark">
-              Save
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60">
+              {busy ? "Saving…" : "Save"}
             </button>
           </form>
         </Modal>
@@ -345,24 +401,27 @@ export default function AdminHelpCenterManagePage() {
             className="space-y-4"
           >
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-gray-700">Question</label>
+              <label htmlFor="faq-q" className="mb-1.5 block text-xs font-semibold text-gray-700">Question</label>
               <input
+                id="faq-q"
                 value={faqModal.data.q}
                 onChange={(e) => setFaqModal((m) => ({ ...m, data: { ...m.data, q: e.target.value } }))}
                 className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-gray-700">Answer</label>
+              <label htmlFor="faq-a" className="mb-1.5 block text-xs font-semibold text-gray-700">Answer</label>
               <textarea
+                id="faq-a"
                 rows={4}
                 value={faqModal.data.a}
                 onChange={(e) => setFaqModal((m) => ({ ...m, data: { ...m.data, a: e.target.value } }))}
                 className="w-full resize-none rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
               />
             </div>
-            <button type="submit" className="min-h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark">
-              Save
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60">
+              {busy ? "Saving…" : "Save"}
             </button>
           </form>
         </Modal>

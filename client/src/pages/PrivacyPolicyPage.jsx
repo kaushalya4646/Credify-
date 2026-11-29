@@ -1,41 +1,25 @@
 import { Link } from 'react-router-dom'
+import { useContentPage, formatMonthYear } from '../utils/contentPages'
 
-const sections = [
-  {
-    title: '1. Information we collect',
-    body: 'We collect information you provide directly, such as your name, email, education and work history, and the results of assessments you complete on Credify.',
-  },
-  {
-    title: '2. How we use your information',
-    body: 'We use your information to verify your skills, generate your credential profile, and match you with relevant employers and career roles.',
-  },
-  {
-    title: '3. Sharing with employers',
-    body: 'Verified skill credentials and profile details you choose to make public may be shared with recruiters searching for candidates. Raw assessment answers are never shared.',
-  },
-  {
-    title: '4. Your rights and choices',
-    body: 'You may request a copy of your data, correct inaccurate information, or delete your account at any time from your profile settings.',
-  },
-  {
-    title: '5. Contact us',
-    body: 'For privacy-related questions, reach us at privacy@credify.com.',
-  },
-]
 
 export default function PrivacyPolicyPage() {
+  // Edited by admins on the "Manage Privacy Policy" page.
+  const { lastUpdated, sections: loaded, error } = useContentPage('privacy-policy')
+  const sections = loaded.map((s) => ({ id: s.id, title: s.heading, body: s.body }))
+
   return (
     <div className="min-h-screen bg-[#f6f8fb] flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-5xl mx-auto px-6 py-16 w-full">
         <h1 className="text-3xl font-bold text-gray-900">Privacy Policy</h1>
-        <p className="text-sm text-gray-500 mt-2 mb-10">Last updated: January 2026</p>
+        <p className="text-sm text-gray-500 mt-2 mb-10">{lastUpdated ? `Last updated: ${formatMonthYear(lastUpdated)}` : '\u00a0'}</p>
+        {error && <p role="alert" className="text-sm text-red-600 mb-6">{error}</p>}
 
         <div className="grid lg:grid-cols-[1fr_260px] gap-8">
           <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-8">
             {sections.map((s) => (
-              <div key={s.title}>
+              <div key={s.id} id={`section-${s.id}`} className="scroll-mt-6">
                 <h2 className="text-lg font-semibold text-gray-900 mb-2">{s.title}</h2>
                 <p className="text-sm text-gray-600 leading-relaxed">{s.body}</p>
               </div>
@@ -46,8 +30,8 @@ export default function PrivacyPolicyPage() {
             <p className="text-xs font-semibold text-gray-500 mb-3">ON THIS PAGE</p>
             <ul className="space-y-3 text-sm">
               {sections.map((s) => (
-                <li key={s.title}>
-                  <a href={`#${s.title}`} className="text-gray-600 hover:text-primary">{s.title}</a>
+                <li key={s.id}>
+                  <a href={`#section-${s.id}`} className="text-gray-600 hover:text-primary">{s.title}</a>
                 </li>
               ))}
             </ul>

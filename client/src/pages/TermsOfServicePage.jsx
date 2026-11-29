@@ -1,41 +1,25 @@
 import { Link } from 'react-router-dom'
+import { useContentPage, formatMonthYear } from '../utils/contentPages'
 
-const sections = [
-  {
-    title: '1. Acceptance of terms',
-    body: 'By creating an account on Credify, you agree to these Terms of Service and our Privacy Policy.',
-  },
-  {
-    title: '2. Assessment integrity',
-    body: 'You agree not to cheat, share answers, or use unauthorized assistance during assessments. Violations may result in revoked credentials or account suspension.',
-  },
-  {
-    title: '3. Employer obligations',
-    body: 'Employers agree to use candidate data only for legitimate hiring purposes and not to redistribute verified credential data outside the platform.',
-  },
-  {
-    title: '4. Account termination',
-    body: 'Credify may suspend or terminate accounts that violate these terms, engage in fraudulent activity, or misuse the platform.',
-  },
-  {
-    title: '5. Limitation of liability',
-    body: 'Credify is provided "as is" without warranties of any kind. We are not liable for hiring decisions made based on platform data.',
-  },
-]
 
 export default function TermsOfServicePage() {
+  // Edited by admins on the "Manage Terms of Service" page.
+  const { lastUpdated, sections: loaded, error } = useContentPage('terms-of-service')
+  const sections = loaded.map((s) => ({ id: s.id, title: s.heading, body: s.body }))
+
   return (
     <div className="min-h-screen bg-[#f6f8fb] flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-5xl mx-auto px-6 py-16 w-full">
         <h1 className="text-3xl font-bold text-gray-900">Terms of Service</h1>
-        <p className="text-sm text-gray-500 mt-2 mb-10">Last updated: January 2026</p>
+        <p className="text-sm text-gray-500 mt-2 mb-10">{lastUpdated ? `Last updated: ${formatMonthYear(lastUpdated)}` : '\u00a0'}</p>
+        {error && <p role="alert" className="text-sm text-red-600 mb-6">{error}</p>}
 
         <div className="grid lg:grid-cols-[1fr_260px] gap-8">
           <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-8">
             {sections.map((s) => (
-              <div key={s.title}>
+              <div key={s.id} id={`section-${s.id}`} className="scroll-mt-6">
                 <h2 className="text-lg font-semibold text-gray-900 mb-2">{s.title}</h2>
                 <p className="text-sm text-gray-600 leading-relaxed">{s.body}</p>
               </div>
@@ -46,8 +30,8 @@ export default function TermsOfServicePage() {
             <p className="text-xs font-semibold text-gray-500 mb-3">ON THIS PAGE</p>
             <ul className="space-y-3 text-sm">
               {sections.map((s) => (
-                <li key={s.title}>
-                  <a href={`#${s.title}`} className="text-gray-600 hover:text-primary">{s.title}</a>
+                <li key={s.id}>
+                  <a href={`#section-${s.id}`} className="text-gray-600 hover:text-primary">{s.title}</a>
                 </li>
               ))}
             </ul>

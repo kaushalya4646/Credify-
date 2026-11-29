@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { api } from "../api/client";
 
-const faqCategories = [
+// Built-in icons for the original Help Center categories, by title. A category
+// given an emoji on the admin page shows that instead.
+const builtInIcons = [
   {
     title: "Getting started",
-    desc: "Creating your account, choosing a career role and setting up your profile.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -22,7 +24,6 @@ const faqCategories = [
   },
   {
     title: "Assessments",
-    desc: "Taking a skill assessment, understanding your score and retaking a test.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -40,7 +41,6 @@ const faqCategories = [
   },
   {
     title: "Verification",
-    desc: "How skills get verified, badges and what recruiters see on your profile.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -57,7 +57,6 @@ const faqCategories = [
   },
   {
     title: "For recruiters",
-    desc: "Finding candidates, saving profiles and posting job vacancies.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -75,7 +74,6 @@ const faqCategories = [
   },
   {
     title: "Account & billing",
-    desc: "Managing your account details, email preferences and subscription.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -93,7 +91,6 @@ const faqCategories = [
   },
   {
     title: "Privacy & security",
-    desc: "How your data is used, stored and kept secure on Credify.",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -110,16 +107,56 @@ const faqCategories = [
     ),
   },
 ];
+const BUILT_IN_ICONS = Object.fromEntries(builtInIcons.map((c) => [c.title, c.icon]));
+const DEFAULT_ICON = (
+  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.5 9a2.5 2.5 0 014.8 1c0 1.5-2.3 1.8-2.3 3.3" />
+    <circle cx="12" cy="17" r="0.6" fill="#2563eb" />
+  </svg>
+);
 
 export default function HelpCenterPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-  const visibleCategories = faqCategories.filter(
-    (c) =>
-      c.title.toLowerCase().includes(search.trim().toLowerCase()) ||
-      c.desc.toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  // Categories and FAQs are edited by admins on the "Manage Help Center" page.
+  useEffect(() => {
+    api
+      .get("/api/content/help-center")
+      .then((d) =>
+        setCategories(
+          d.categories.map((c) => ({
+            id: c.id,
+            title: c.title,
+            desc: c.description || "",
+            icon: c.glyph ? <span className="text-2xl leading-none">{c.glyph}</span> : BUILT_IN_ICONS[c.title] || DEFAULT_ICON,
+            faqs: c.faqs,
+          })),
+        ),
+      )
+      .catch((err) => setLoadError(err.message || "Could not load help topics."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Search covers the categories and their questions and answers.
+  const q = search.trim().toLowerCase();
+  const matches = (text) => text.toLowerCase().includes(q);
+  const faqGroups = categories
+    .map((c) => ({
+      ...c,
+      categoryMatch: !q || matches(c.title) || matches(c.desc),
+      faqs: !q || matches(c.title) || matches(c.desc) ? c.faqs : c.faqs.filter((f) => matches(f.question) || matches(f.answer)),
+    }))
+    .filter((c) => c.categoryMatch || c.faqs.length > 0);
+  const visibleCategories = faqGroups;
+
+  function showFaqs(category) {
+    document.getElementById(`faq-${category.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -209,7 +246,9 @@ export default function HelpCenterPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {visibleCategories.map((c) => (
             <button
-              key={c.title}
+              key={c.id}
+              data-category-card={c.id}
+              onClick={() => showFaqs(c)}
               className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-primary transition-colors"
             >
               <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center mb-3">
@@ -219,12 +258,42 @@ export default function HelpCenterPage() {
               <p className="text-sm text-slate-500">{c.desc}</p>
             </button>
           ))}
-          {visibleCategories.length === 0 && (
+          {loading && (
+            <p className="col-span-2 text-center text-sm text-slate-500 py-8">Loading help topics…</p>
+          )}
+          {loadError && (
+            <p role="alert" className="col-span-2 text-center text-sm text-red-600 py-8">{loadError}</p>
+          )}
+          {!loading && !loadError && visibleCategories.length === 0 && (
             <p className="col-span-2 text-center text-sm text-slate-500 py-8">
               No help topics match &ldquo;{search}&rdquo;.
             </p>
           )}
         </div>
+
+        {faqGroups.some((g) => g.faqs.length > 0) && (
+          <section aria-label="Frequently asked questions" className="space-y-6">
+            <h2 className="text-lg font-semibold text-slate-900">Frequently asked questions</h2>
+            {faqGroups
+              .filter((g) => g.faqs.length > 0)
+              .map((g) => (
+                <div key={g.id} id={`faq-${g.id}`} data-faq-group={g.id} className="scroll-mt-6">
+                  <h3 className="text-sm font-semibold text-slate-500 mb-2">{g.title}</h3>
+                  <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+                    {g.faqs.map((f) => (
+                      <details key={f.id} data-faq={f.id} className="group px-5 py-4">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-slate-900">
+                          {f.question}
+                          <span className="text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+                        </summary>
+                        <p className="mt-2 text-sm text-slate-600 whitespace-pre-line">{f.answer}</p>
+                      </details>
+                    ))}
+                  </div>
+                </div>
+              ))}
+          </section>
+        )}
 
         <div className="flex flex-wrap gap-3 justify-center text-sm font-medium text-primary">
           <Link to="/privacy-policy" className="hover:underline">

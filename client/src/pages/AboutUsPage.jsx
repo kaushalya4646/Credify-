@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useContentPage } from '../utils/contentPages'
 
 const stats = [
   { value: '12,000+', label: 'Verified candidates' },
@@ -7,6 +8,9 @@ const stats = [
 ]
 
 export default function AboutUsPage() {
+  // The text sections are edited by admins on the "Manage About Us" page.
+  const { sections, error } = useContentPage('about-us')
+
   return (
     <div className="min-h-screen bg-[#f6f8fb] flex flex-col">
       <Navbar />
@@ -28,11 +32,14 @@ export default function AboutUsPage() {
           ))}
         </div>
 
-        <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">Our mission</h2>
-          <p className="text-gray-600 max-w-2xl mx-auto">
-            To make verified skill, not pedigree, the currency of hiring.
-          </p>
+        {error && <p role="alert" className="text-center text-sm text-red-600">{error}</p>}
+        <div className="space-y-12">
+          {sections.map((s) => (
+            <div key={s.id} className="text-center">
+              <h2 className="text-2xl font-bold text-gray-900 mb-4">{s.heading}</h2>
+              <p className="text-gray-600 max-w-2xl mx-auto whitespace-pre-line">{s.body}</p>
+            </div>
+          ))}
         </div>
       </main>
 

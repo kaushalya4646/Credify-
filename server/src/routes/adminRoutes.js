@@ -13,6 +13,7 @@ const {
 const { getAdminSettings, updateAdminSettings } = require("../controllers/settingsController");
 const { listFeedback } = require("../controllers/feedbackController");
 const { listMarketingSubmissions } = require("../controllers/marketingController");
+const content = require("../controllers/contentController");
 const { requireAuth, requireRole } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -25,6 +26,18 @@ router.get("/settings", requireAuth, requireRole("ADMIN"), getAdminSettings);
 router.put("/settings", requireAuth, requireRole("ADMIN"), updateAdminSettings);
 router.get("/feedback", requireAuth, requireRole("ADMIN"), listFeedback);
 router.get("/marketing-submissions", requireAuth, requireRole("ADMIN"), listMarketingSubmissions);
+
+// Public content editing. Help Center routes come before "/content/:pageKey".
+const admin = [requireAuth, requireRole("ADMIN")];
+router.post("/content/help-center/categories", ...admin, content.createCategory);
+router.put("/content/help-center/categories/:id/move", ...admin, content.moveCategory);
+router.put("/content/help-center/categories/:id", ...admin, content.updateCategory);
+router.delete("/content/help-center/categories/:id", ...admin, content.deleteCategory);
+router.post("/content/help-center/categories/:categoryId/faqs", ...admin, content.createFaq);
+router.put("/content/help-center/faqs/:id/move", ...admin, content.moveFaq);
+router.put("/content/help-center/faqs/:id", ...admin, content.updateFaq);
+router.delete("/content/help-center/faqs/:id", ...admin, content.deleteFaq);
+router.put("/content/:pageKey", ...admin, content.updateContentPage);
 router.get("/users", requireAuth, requireRole("ADMIN"), getAllUsers);
 router.put("/users/:id/status", requireAuth, requireRole("ADMIN"), setUserActiveStatus);
 router.put("/users/:id", requireAuth, requireRole("ADMIN"), updateUser);

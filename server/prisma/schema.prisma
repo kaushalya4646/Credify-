@@ -360,3 +360,45 @@ model TwoFactorCode {
 
   @@index([userId, used])
 }
+
+// Public text pages edited by admins: about-us, privacy-policy, terms-of-service.
+model ContentPage {
+  id          String           @id @default(uuid())
+  pageKey     String           @unique
+  lastUpdated DateTime         // shown on the page as "Last updated: <month year>"
+  updatedAt   DateTime         @default(now()) @updatedAt
+  sections    ContentSection[]
+}
+
+model ContentSection {
+  id      String      @id @default(uuid())
+  pageId  String
+  page    ContentPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  heading String
+  body    String
+  order   Int         // position on the page, from 0
+
+  @@index([pageId, order])
+}
+
+// Public Help Center: categories (cards) and their FAQs.
+model HelpCategory {
+  id          String    @id @default(uuid())
+  title       String
+  description String?   // shown on the category card
+  glyph       String?   // emoji; when empty the page uses its built-in icon
+  order       Int
+  createdAt   DateTime  @default(now())
+  faqs        HelpFaq[]
+}
+
+model HelpFaq {
+  id         String       @id @default(uuid())
+  categoryId String
+  category   HelpCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  question   String
+  answer     String
+  order      Int
+
+  @@index([categoryId, order])
+}

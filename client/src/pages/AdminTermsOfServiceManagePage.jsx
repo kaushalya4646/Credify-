@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { api } from "../api/client";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -118,16 +119,15 @@ function AdminHeader({ openMenu, menuRef, toggleMenu, title, subtitle }) {
   );
 }
 
-// TODO (backend step): load the live Terms of Service content from the API and PUT changes back on save.
-const initialSections = [
-  { id: "s1", heading: "Acceptance of terms", body: "By creating an account or using Credify, you agree to these Terms of Service." },
-  { id: "s2", heading: "Acceptable use", body: "You agree not to misrepresent your skills, impersonate another person, or attempt to bypass assessment integrity checks." },
-  { id: "s3", heading: "Account termination", body: "Credify may suspend or terminate accounts that violate these terms or engage in fraudulent activity." },
-];
 
 export default function AdminTermsOfServiceManagePage() {
-  const [lastUpdated, setLastUpdated] = useState("2026-10-01");
-  const [sections, setSections] = useState(initialSections);
+  const [lastUpdated, setLastUpdated] = useState("");
+  const [sections, setSections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+  const [dirty, setDirty] = useState(false); // local edits not published yet
   const [sectionModal, setSectionModal] = useState(null); // { mode, data }
   const [savedMessage, setSavedMessage] = useState("");
 
@@ -144,6 +144,24 @@ export default function AdminTermsOfServiceManagePage() {
     setOpenMenu((m) => (m === name ? null : name));
   }
 
+  useEffect(() => {
+    api
+      .get("/api/content/terms-of-service")
+      .then((page) => {
+        setLastUpdated(page.lastUpdated || new Date().toISOString().slice(0, 10));
+        setSections(page.sections.map(({ id, heading, body }) => ({ id, heading, body })));
+      })
+      .catch((err) => setLoadError(err.message || "Could not load this page."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Local edits only change the draft; "Saved." is shown after a real publish.
+  function markDirty() {
+    setDirty(true);
+    setSavedMessage("");
+    setPublishError("");
+  }
+
   function flashSaved() {
     setSavedMessage("Saved.");
     setTimeout(() => setSavedMessage(""), 2500);
@@ -156,12 +174,12 @@ export default function AdminTermsOfServiceManagePage() {
       setSections((prev) => prev.map((s) => (s.id === form.id ? { ...s, heading: form.heading, body: form.body } : s)));
     }
     setSectionModal(null);
-    flashSaved();
+    markDirty();
   }
 
   function removeSection(id) {
     setSections((prev) => prev.filter((s) => s.id !== id));
-    flashSaved();
+    markDirty();
   }
 
   function moveSection(id, dir) {
@@ -173,11 +191,27 @@ export default function AdminTermsOfServiceManagePage() {
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
+    markDirty();
   }
 
-  function handlePublish() {
-    // TODO: POST { lastUpdated, sections } to /api/admin/terms-of-service
-    flashSaved();
+  async function handlePublish() {
+    setPublishing(true);
+    setPublishError("");
+    setSavedMessage("");
+    try {
+      const page = await api.put("/api/admin/content/terms-of-service", {
+        lastUpdated,
+        sections: sections.map(({ heading, body }) => ({ heading, body })),
+      });
+      setLastUpdated(page.lastUpdated);
+      setSections(page.sections.map(({ id, heading, body }) => ({ id, heading, body })));
+      setDirty(false);
+      flashSaved();
+    } catch (err) {
+      setPublishError(err.message || "Could not publish. Your changes are still here; try again.");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   return (
@@ -194,8 +228,20 @@ export default function AdminTermsOfServiceManagePage() {
 
         <main className="flex-1 space-y-4 px-6 py-8 lg:px-10">
           {savedMessage && (
-            <div className="rounded-lg bg-[#E8F5EE] px-4 py-2 text-sm font-medium text-[#15803D]">{savedMessage}</div>
+            <div role="status" className="rounded-lg bg-[#E8F5EE] px-4 py-2 text-sm font-medium text-[#15803D]">{savedMessage}</div>
           )}
+          {publishError && (
+            <div role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm font-medium text-red-700">{publishError}</div>
+          )}
+          {dirty && !publishError && (
+            <div data-testid="unpublished" className="rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
+              Unpublished changes. Press "Publish changes" to make them live.
+            </div>
+          )}
+          {loading && <p className="py-10 text-center text-sm text-gray-500">Loading…</p>}
+          {loadError && <p role="alert" className="py-10 text-center text-sm text-red-600">{loadError}</p>}
+          {!loading && !loadError && (
+          <>
 
           <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-6">
             <div>
@@ -203,12 +249,15 @@ export default function AdminTermsOfServiceManagePage() {
               <input
                 type="date"
                 value={lastUpdated}
-                onChange={(e) => setLastUpdated(e.target.value)}
+                onChange={(e) => {
+                  setLastUpdated(e.target.value);
+                  markDirty();
+                }}
                 className="rounded-lg border border-gray-200 px-4 py-2 text-sm"
               />
             </div>
-            <button onClick={handlePublish} className="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark">
-              Publish changes
+            <button onClick={handlePublish} disabled={publishing} className="min-h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60">
+              {publishing ? "Publishing…" : "Publish changes"}
             </button>
           </div>
 
@@ -235,6 +284,8 @@ export default function AdminTermsOfServiceManagePage() {
           >
             + Add section
           </button>
+          </>
+          )}
         </main>
       </div>
 
