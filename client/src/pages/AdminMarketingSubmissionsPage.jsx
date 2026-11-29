@@ -59,10 +59,11 @@ function AdminSidebar() {
   );
 }
 
-const TYPE_LABELS = { contact: "Contact", demo: "Demo request", careers: "Careers" };
+const TYPE_LABELS = { contact: "Contact", demo: "Demo request", sales: "Sales inquiry", careers: "Careers" };
 const TYPE_STYLES = {
   contact: "bg-blue-50 text-primary",
   demo: "bg-amber-50 text-amber-700",
+  sales: "bg-purple-50 text-purple-700",
   careers: "bg-green-50 text-green-700",
 };
 const ROLE_LABELS = { candidate: "Candidate", employer: "Employer" };
@@ -187,7 +188,7 @@ export default function AdminMarketingSubmissionsPage() {
         </header>
 
         <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
-          <div className="grid gap-6 sm:grid-cols-3">
+          <div className="grid gap-6 sm:grid-cols-4">
             {counts.map(([type, n]) => (
               <div key={type} className="rounded-xl border border-gray-200 bg-white p-6">
                 <p className="text-sm text-gray-500">{TYPE_LABELS[type]}{typeFilter && typeFilter !== type ? " (filtered out)" : ""}</p>
@@ -250,6 +251,9 @@ export default function AdminMarketingSubmissionsPage() {
                           <div><dt className="inline text-gray-400">Company: </dt><dd className="inline font-medium">{s.company}</dd></div>
                           {s.teamSize && <div><dt className="inline text-gray-400">Team size: </dt><dd className="inline font-medium">{s.teamSize}</dd></div>}
                         </>
+                      )}
+                      {s.type === "sales" && (
+                        <div><dt className="inline text-gray-400">Company: </dt><dd className="inline font-medium">{s.company}</dd></div>
                       )}
                       {s.type === "careers" && (
                         <div><dt className="inline text-gray-400">Applying for: </dt><dd className="inline font-medium">{s.jobTitle}</dd></div>

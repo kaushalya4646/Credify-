@@ -1,6 +1,6 @@
 const prisma = require("../lib/prisma");
 
-const TYPES = ["contact", "demo", "careers"];
+const TYPES = ["contact", "demo", "sales", "careers"];
 const CONTACT_ROLES = ["candidate", "employer"];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LIMITS = { name: 200, email: 254, message: 5000, company: 200, teamSize: 50, jobTitle: 200 };
@@ -14,7 +14,7 @@ function optionalText(field, value) {
   return { value: v || null };
 }
 
-// POST /api/marketing-submissions (public) — contact, demo-request and careers forms.
+// POST /api/marketing-submissions (public) — contact, demo-request, talk-to-sales and careers forms.
 // Only the fields that belong to the submission's type are stored.
 async function submitMarketingForm(req, res) {
   try {
@@ -39,8 +39,9 @@ async function submitMarketingForm(req, res) {
       }
       data.role = body.role;
     }
-    if (body.type === "demo") {
-      for (const f of ["company", "teamSize"]) {
+    // Demo and sales requests are from companies; only demo requests ask for team size.
+    if (body.type === "demo" || body.type === "sales") {
+      for (const f of body.type === "demo" ? ["company", "teamSize"] : ["company"]) {
         const r = optionalText(f, body[f]);
         if (r.error) return res.status(400).json({ error: r.error });
         data[f] = r.value;
