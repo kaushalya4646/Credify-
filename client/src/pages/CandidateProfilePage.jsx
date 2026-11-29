@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
 import { useAuth } from "../context/AuthContext";
-import { api } from "../api/client";
+import { api, LOGIN_NOTICE_KEY } from "../api/client";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -130,7 +130,7 @@ export default function CandidateProfilePage() {
   const { pathname } = useLocation();
 
   // which modal is open
-  const [openModal, setOpenModal] = useState(null); // 'editProfile' | 'aboutMe' | 'projects' | 'certifications' | 'verification' | 'privacy' | 'password' | null
+  const [openModal, setOpenModal] = useState(null); // 'editProfile' | 'aboutMe' | 'projects' | 'certifications' | 'verification' | 'privacy' | 'password' | 'closeAccount' | null
 
   // which header dropdown is open: 'help' | 'notifications' | 'profile' | null
   const [openMenu, setOpenMenu] = useState(null);
@@ -316,6 +316,36 @@ export default function CandidateProfilePage() {
     run(() => api.put("/api/candidates/me", { visibility: visibilityDraft })).then(
       (ok) => ok && setModalSuccess(`Your profile is now ${visibilityDraft}.`),
     );
+  }
+
+  // ---- Close account ----
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [closePassword, setClosePassword] = useState("");
+  function openCloseAccount() {
+    setClosePassword("");
+    setModalError("");
+    setOpenModal("closeAccount");
+  }
+  async function closeAccount(e) {
+    e.preventDefault();
+    if (!closePassword) return setModalError("Enter your password to confirm.");
+    setSaving(true);
+    setModalError("");
+    try {
+      await api.delete("/api/candidates/me", { password: closePassword });
+    } catch (err) {
+      setSaving(false);
+      return setModalError(err.message || "Could not close your account.");
+    }
+    // The account is gone: sign out and leave the dashboard behind.
+    try {
+      sessionStorage.setItem(LOGIN_NOTICE_KEY, "Your account has been closed and your data deleted.");
+    } catch {
+      // storage unavailable; the redirect still happens
+    }
+    logout();
+    navigate("/login", { replace: true });
   }
 
   // ---- Download my data ----
@@ -932,7 +962,9 @@ export default function CandidateProfilePage() {
                     </button>
                     {exportError && <span role="alert" className="text-xs text-red-600">{exportError}</span>}
                   </span>
-                  <a href="#" className="font-semibold text-gray-400 hover:underline">Close account</a>
+                  <button type="button" onClick={openCloseAccount} className="font-semibold text-gray-400 hover:text-red-600 hover:underline">
+                    Close account
+                  </button>
                 </div>
               </div>
             </>
@@ -1192,6 +1224,60 @@ export default function CandidateProfilePage() {
       )}
 
       {/* Password modal */}
+      {openModal === "closeAccount" && (
+        <Modal title="Close your account" onClose={() => setOpenModal(null)}>
+          <form onSubmit={closeAccount} noValidate className="space-y-4">
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <p className="font-semibold">This is permanent and can't be undone.</p>
+              <p className="mt-1">Closing your account deletes everything tied to it:</p>
+              <ul className="mt-2 list-disc space-y-0.5 pl-5">
+                <li>your profile, projects and certifications</li>
+                <li>your verified skills and Credential IDs (they'll stop verifying)</li>
+                <li>all your assessment attempts and answers</li>
+                <li>your job applications</li>
+                <li>recruiters' saved bookmarks of you, and feedback you've sent</li>
+              </ul>
+              <p className="mt-2">
+                Want a copy first? Use <span className="font-semibold">Download my data</span> before closing.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="close-password" className="mb-1.5 block text-sm font-medium text-gray-700">
+                Enter your password to confirm
+              </label>
+              <input
+                id="close-password"
+                type="password"
+                autoComplete="current-password"
+                value={closePassword}
+                onChange={(e) => {
+                  setModalError("");
+                  setClosePassword(e.target.value);
+                }}
+                className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-sm"
+              />
+            </div>
+            {modalError && <p role="alert" className="text-sm text-red-600">{modalError}</p>}
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenModal(null)}
+                className="flex-1 min-h-11 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Keep my account
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 min-h-11 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {saving ? "Closing…" : "Close my account"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {openModal === "password" && (
         <Modal title="Password & security" onClose={() => setOpenModal(null)}>
           <form onSubmit={changePassword} className="space-y-4">

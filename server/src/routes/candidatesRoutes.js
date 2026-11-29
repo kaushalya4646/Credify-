@@ -9,6 +9,7 @@ const {
   updateCertification,
   deleteCertification,
   exportMyData,
+  closeMyAccount,
 } = require("../controllers/candidateController");
 const { requireAuth, requireRole } = require("../middleware/authMiddleware");
 
@@ -21,6 +22,8 @@ router.get("/me", requireAuth, getMyProfile);
 // Candidate-only, so recruiters and admins get a clear 403 rather than a 404.
 router.get("/me/export", requireAuth, requireRole("CANDIDATE"), exportMyData);
 router.put("/me", requireAuth, updateMyProfile);
+// Closing the account needs the password; candidate-only (403 for others).
+router.delete("/me", requireAuth, requireRole("CANDIDATE"), closeMyAccount);
 
 router.post("/me/projects", requireAuth, createProject);
 router.put("/me/projects/:id", requireAuth, updateProject);

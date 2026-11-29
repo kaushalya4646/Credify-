@@ -1,3 +1,4 @@
+const bcrypt = require("bcrypt");
 const prisma = require("../lib/prisma");
 
 // Every handler here acts on the logged-in user's own candidate profile.
@@ -411,9 +412,47 @@ async function exportMyData(req, res) {
   }
 }
 
+// DELETE /api/candidates/me { password } — the candidate closes their own account.
+// Unlike the admin delete (which refuses when real data is at stake), this always
+// goes ahead once the password is confirmed: it's the candidate's own choice.
+async function closeMyAccount(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { password } = req.body || {};
+    if (typeof password !== "string" || !password) {
+      return res.status(400).json({ error: "Enter your password to close your account." });
+    }
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!user) return res.status(404).json({ error: "Account not found." });
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      return res.status(401).json({ error: "Password is incorrect." });
+    }
+
+    // Everything tied to the account, children first, all or nothing.
+    await prisma.$transaction(async (tx) => {
+      await tx.attemptAnswer.deleteMany({ where: { attempt: { userId } } });
+      await tx.assessmentAttempt.deleteMany({ where: { userId } });
+      await tx.skillVerification.deleteMany({ where: { userId } });
+      await tx.application.deleteMany({ where: { candidateUserId: userId } });
+      await tx.savedCandidate.deleteMany({ where: { candidateUserId: userId } }); // recruiters' bookmarks of them
+      await tx.feedback.deleteMany({ where: { userId } });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.project.deleteMany({ where: { candidateProfile: { userId } } });
+      await tx.certification.deleteMany({ where: { candidateProfile: { userId } } });
+      await tx.candidateProfile.deleteMany({ where: { userId } });
+      await tx.user.delete({ where: { id: userId } });
+    });
+    res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not close your account. Nothing was deleted." });
+  }
+}
+
 module.exports = {
   getMyProfile,
   exportMyData,
+  closeMyAccount,
   updateMyProfile,
   createProject,
   updateProject,
