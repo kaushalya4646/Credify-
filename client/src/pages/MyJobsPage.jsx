@@ -1,8 +1,8 @@
 // src/pages/MyJobsPage.jsx
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Fragment, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import LogoutLink from "../components/LogoutLink";
-import NotificationsMenu from "../components/NotificationsMenu";
+import HeaderMenus from "../components/HeaderMenus";
 import { api } from "../api/client";
 
 const navItems = [
@@ -74,6 +74,34 @@ export default function MyJobsPage() {
   const [message, setMessage] = useState(null) // { kind: 'success' | 'error', text }
   const [busyId, setBusyId] = useState(null)
   const [confirming, setConfirming] = useState(null) // { id, action: 'delete' | 'close' }
+  const [searchParams] = useSearchParams()
+  const [openApplicants, setOpenApplicants] = useState(null) // job id whose applicants are shown
+  const [applicants, setApplicants] = useState({}) // jobId -> { loading, error, list }
+
+  async function loadApplicants(jobId) {
+    setApplicants((a) => ({ ...a, [jobId]: { loading: true, error: '', list: a[jobId]?.list || [] } }))
+    try {
+      const data = await api.get(`/api/jobs/${jobId}/applications`)
+      setApplicants((a) => ({ ...a, [jobId]: { loading: false, error: '', list: data.applications } }))
+    } catch (err) {
+      setApplicants((a) => ({ ...a, [jobId]: { loading: false, error: err.message || 'Could not load applicants.', list: [] } }))
+    }
+  }
+
+  function toggleApplicants(jobId) {
+    if (openApplicants === jobId) return setOpenApplicants(null)
+    setOpenApplicants(jobId)
+    loadApplicants(jobId) // always fresh
+  }
+
+  // Opened from a "new application" notification: /recruiter/jobs?applicants=<jobId>
+  const applicantsParam = searchParams.get('applicants')
+  useEffect(() => {
+    if (!applicantsParam || loading || !jobs.some((j) => j.id === applicantsParam)) return
+    setOpenApplicants(applicantsParam)
+    loadApplicants(applicantsParam)
+    setTimeout(() => document.querySelector(`[data-job-id="${applicantsParam}"]`)?.scrollIntoView({ block: 'center' }), 50)
+  }, [applicantsParam, loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function load() {
     try {
@@ -133,7 +161,7 @@ export default function MyJobsPage() {
             >
               Create job
             </Link>
-            <NotificationsMenu />
+            <HeaderMenus />
           </div>
         </header>
 
@@ -197,15 +225,29 @@ export default function MyJobsPage() {
                         const expired = job.status === 'Active' && new Date(job.deadline) <= now
                         const busy = busyId === job.id
                         const isConfirming = confirming?.id === job.id
+                        const showApplicants = openApplicants === job.id
+                        const applicantState = applicants[job.id]
                         return (
-                          <tr key={job.id} data-job-id={job.id} className="border-t border-slate-100 align-top">
+                          <Fragment key={job.id}>
+                          <tr data-job-id={job.id} className="border-t border-slate-100 align-top">
                             <td className="py-3 pr-3 font-semibold text-slate-900">{job.title}</td>
                             <td className="py-3 pr-3">
                               <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusStyles[job.status] || statusStyles.Closed}`}>
                                 {job.status}
                               </span>
                             </td>
-                            <td className="py-3 pr-3 text-slate-900">{job.applicationsCount}</td>
+                            <td className="py-3 pr-3 text-slate-900">
+                              {job.applicationsCount}
+                              {job.status !== 'Draft' && (
+                                <button
+                                  onClick={() => toggleApplicants(job.id)}
+                                  aria-expanded={showApplicants}
+                                  className="ml-2 text-xs font-semibold text-primary hover:underline"
+                                >
+                                  {showApplicants ? 'Hide' : 'View'}
+                                </button>
+                              )}
+                            </td>
                             <td className={`py-3 pr-3 ${expired ? 'text-red-600' : 'text-slate-600'}`}>
                               {formatDate(job.deadline)}
                               {expired && <span className="block text-xs">Deadline passed</span>}
@@ -274,6 +316,44 @@ export default function MyJobsPage() {
                               )}
                             </td>
                           </tr>
+                          {showApplicants && (
+                            <tr data-applicants-for={job.id} className="bg-slate-50">
+                              <td colSpan={7} className="px-4 py-4">
+                                <p className="text-xs font-semibold text-slate-500 mb-2">APPLICANTS FOR {job.title.toUpperCase()}</p>
+                                {applicantState?.loading && !applicantState.list.length ? (
+                                  <p className="text-sm text-slate-500">Loading applicants…</p>
+                                ) : applicantState?.error ? (
+                                  <p role="alert" className="text-sm text-red-600">{applicantState.error}</p>
+                                ) : !applicantState?.list.length ? (
+                                  <p className="text-sm text-slate-500">No one has applied yet.</p>
+                                ) : (
+                                  <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                                    {applicantState.list.map((a) => (
+                                      <li key={a.id} data-application-id={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                                        <div className="min-w-0">
+                                          {a.candidate.profileAvailable ? (
+                                            <Link to={`/recruiter/candidates/${a.candidate.userId}`} className="text-sm font-semibold text-primary hover:underline">
+                                              {a.candidate.name}
+                                            </Link>
+                                          ) : (
+                                            <span className="text-sm font-semibold text-slate-900">{a.candidate.name}</span>
+                                          )}
+                                          <p className="text-xs text-slate-500">
+                                            {a.candidate.email} · Applied {formatDate(a.appliedAt)}
+                                            {!a.candidate.profileAvailable && ' · Profile is private'}
+                                          </p>
+                                        </div>
+                                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${a.status === 'Applied' ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                                          {a.status}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                          </Fragment>
                         )
                       })}
                     </tbody>

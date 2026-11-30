@@ -139,6 +139,9 @@ export default function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(null);
   const [viewingUser, setViewingUser] = useState(null);
+  const [message, setMessage] = useState(null); // { kind: "success" | "error", text } for row actions
+  const [formError, setFormError] = useState(""); // shown inside the open dialog
+  useEffect(() => setFormError(""), [editingUser?.id, deletingUser?.id]);
 
   const [openMenu, setOpenMenu] = useState(null);
   const menuRef = useRef(null);
@@ -199,6 +202,7 @@ export default function AdminUsersPage() {
 
   async function toggleSuspend(user) {
     setOpenMenuIndex(null);
+    setMessage(null);
     try {
       const updated = await api.put(`/api/admin/users/${user.id}/status`, {
         isActive: !user.isActive,
@@ -207,21 +211,19 @@ export default function AdminUsersPage() {
         prev.map((u) => (u.id === user.id ? { ...u, isActive: updated.isActive } : u))
       );
     } catch (err) {
-      console.error("Failed to update status:", err);
-      alert("Could not update this user's status.");
+      setMessage({ kind: "error", text: err.message || "Could not update this user's status." });
     }
   }
 
+  // Emails the user a reset link (the "Forgot password" flow); no password is shown here.
   async function resetPassword(user) {
     setOpenMenuIndex(null);
+    setMessage({ kind: "success", text: `Sending a password reset link to ${user.email}…` });
     try {
-      const result = await api.post(`/api/admin/users/${user.id}/reset-password`, {});
-      alert(
-        `Password reset for ${user.email}.\n\nTemporary password: ${result.tempPassword}\n\nShare this with the user — there is no automatic email yet.`
-      );
+      await api.post(`/api/admin/users/${user.id}/reset-password`, {});
+      setMessage({ kind: "success", text: `A password reset link has been sent to their email (${user.email}).` });
     } catch (err) {
-      console.error("Failed to reset password:", err);
-      alert("Could not reset this user's password.");
+      setMessage({ kind: "error", text: err.message || "Could not send a password reset link." });
     }
   }
 
@@ -242,8 +244,7 @@ export default function AdminUsersPage() {
       );
       setEditingUser(null);
     } catch (err) {
-      console.error("Failed to update user:", err);
-      alert("Could not save changes for this user.");
+      setFormError(err.message || "Could not save changes for this user.");
     }
   }
 
@@ -253,9 +254,8 @@ export default function AdminUsersPage() {
       setUsers((prev) => prev.filter((u) => u.id !== deletingUser.id));
       setDeletingUser(null);
     } catch (err) {
-      console.error("Failed to delete user:", err);
       // Show the server's reason (e.g. what's blocking the delete).
-      alert(err.message || "Could not remove this user.");
+      setFormError(err.message || "Could not remove this user.");
     }
   }
 
@@ -344,6 +344,18 @@ export default function AdminUsersPage() {
         </header>
 
         <main className="p-10 space-y-6">
+          {message && (
+            <div
+              role={message.kind === "error" ? "alert" : "status"}
+              data-testid="page-message"
+              className={`flex items-start justify-between gap-3 rounded-lg px-4 py-2 text-sm font-medium ${
+                message.kind === "error" ? "bg-red-50 text-red-700" : "bg-[#E8F5EE] text-[#15803D]"
+              }`}
+            >
+              <span>{message.text}</span>
+              <button type="button" aria-label="Dismiss" onClick={() => setMessage(null)} className="opacity-60 hover:opacity-100">✕</button>
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-6">
             <div className="bg-white rounded-2xl border border-slate-200 p-6">
               <p className="text-sm text-slate-500 mb-2">Total users</p>
@@ -661,6 +673,7 @@ export default function AdminUsersPage() {
                 {editingUser.careerRole || "— (set by the candidate)"}
               </p>
             </div>
+            {formError && <p role="alert" data-testid="form-error" className="text-sm text-red-600">{formError}</p>}
             <button
               type="submit"
               className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
@@ -681,6 +694,7 @@ export default function AdminUsersPage() {
             </span>{" "}
             from the platform? This cannot be undone.
           </p>
+          {formError && <p role="alert" data-testid="form-error" className="mb-4 text-sm text-red-600">{formError}</p>}
           <div className="flex gap-3">
             <button
               onClick={() => setDeletingUser(null)}

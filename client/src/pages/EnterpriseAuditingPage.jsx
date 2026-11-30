@@ -37,9 +37,9 @@ export default function EnterpriseAuditingPage() {
               </div>
               <h3 className="font-semibold text-gray-900 mb-2">{f.title}</h3>
               <p className="text-sm text-gray-500 mb-4">{f.text}</p>
-              <button className="px-4 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20">
+              <Link to="/request-demo" className="inline-block px-4 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20">
                 Learn more
-              </button>
+              </Link>
             </div>
           ))}
         </div>

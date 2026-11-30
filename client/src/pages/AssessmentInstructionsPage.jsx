@@ -1,6 +1,9 @@
 // src/pages/AssessmentInstructionsPage.jsx
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom'
 import LogoutLink from "../components/LogoutLink";
+import HeaderMenus from "../components/HeaderMenus";
+import { api } from "../api/client";
 
 const navItems = [
   { label: 'Dashboard', path: '/candidate/dashboard' },
@@ -48,67 +51,106 @@ function CandidateSidebar() {
   )
 }
 
-const assessmentInfo = {
-  name: 'Java Programming',
-  difficulty: 'Intermediate',
-  duration: '30 minutes',
-  questions: 20,
-  passingScore: '50%',
-  attempts: 1,
+function formatDuration(minutes) {
+  if (!minutes) return 'No time limit'
+  if (minutes < 60) return `${minutes} minutes`
+  const h = Math.floor(minutes / 60), m = minutes % 60
+  return `${h} hour${h === 1 ? '' : 's'}${m ? ` ${m} min` : ''}`
 }
 
 export default function AssessmentInstructionsPage() {
-  const { id } = useParams() // TODO: fetch assessment by this id
+  const { id } = useParams()
   const navigate = useNavigate()
+  const [assessment, setAssessment] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setLoading(true)
+    setError('')
+    api
+      .get(`/api/assessments/${id}`)
+      .then(setAssessment)
+      .catch((err) => setError(err.message || 'Could not load this assessment.'))
+      .finally(() => setLoading(false))
+  }, [id])
+
+  const limit = assessment?.attemptLimit
+  const noAttemptsLeft = limit && limit.remaining <= 0
+  const questionCount = assessment?.questions?.length ?? 0
+
+  const row = (label, value, testId) => (
+    <div className="flex justify-between text-sm">
+      <span className="text-slate-500">{label}</span>
+      <span data-testid={testId} className="font-semibold text-slate-900">{value}</span>
+    </div>
+  )
 
   return (
     <div className="min-h-screen bg-slate-50">
       <CandidateSidebar />
       <div className="ml-60">
-        <header className="bg-white border-b border-slate-200 px-10 py-7">
-          <h1 className="text-2xl font-semibold text-slate-900">{assessmentInfo.name} Assessment</h1>
-          <p className="text-sm text-slate-500 mt-1">Review the details before you begin.</p>
+        <header className="bg-white border-b border-slate-200 px-10 py-7 flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">{assessment ? `${assessment.title} Assessment` : 'Assessment'}</h1>
+            <p className="text-sm text-slate-500 mt-1">Review the details before you begin.</p>
+          </div>
+          <HeaderMenus />
         </header>
 
         <main className="p-10 flex justify-center">
           <div className="bg-white rounded-2xl border border-slate-200 p-10 max-w-md w-full">
-            <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-4 text-2xl">
-              ☕
-            </div>
-            <h2 className="text-xl font-semibold text-slate-900 text-center">{assessmentInfo.name}</h2>
-            <p className="text-sm text-slate-500 text-center mb-6">{assessmentInfo.difficulty} difficulty</p>
+            {loading ? (
+              <p className="text-center text-sm text-slate-500">Loading…</p>
+            ) : error ? (
+              <div className="text-center space-y-4">
+                <p role="alert" className="text-sm text-red-600">{error}</p>
+                <Link to="/candidate/assessments" className="text-sm font-semibold text-primary hover:underline">← Back to assessments</Link>
+              </div>
+            ) : (
+              <>
+                <h2 className="text-xl font-semibold text-slate-900 text-center">{assessment.title}</h2>
+                <p className="text-sm text-slate-500 text-center mb-6">
+                  {[assessment.skill?.name, assessment.difficulty && `${assessment.difficulty} difficulty`].filter(Boolean).join(' · ')}
+                </p>
+                {assessment.description && <p className="text-sm text-slate-600 text-center mb-6">{assessment.description}</p>}
 
-            <div className="border-t border-slate-100 pt-5 space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Duration</span>
-                <span className="font-semibold text-slate-900">{assessmentInfo.duration}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Questions</span>
-                <span className="font-semibold text-slate-900">{assessmentInfo.questions} questions</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Passing score</span>
-                <span className="font-semibold text-slate-900">{assessmentInfo.passingScore}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Attempts allowed</span>
-                <span className="font-semibold text-slate-900">{assessmentInfo.attempts}</span>
-              </div>
-            </div>
+                <div className="border-t border-slate-100 pt-5 space-y-3">
+                  {row('Duration', formatDuration(assessment.durationMinutes), 'duration')}
+                  {row('Questions', `${questionCount} question${questionCount === 1 ? '' : 's'}`, 'questions')}
+                  {row('Passing score', `${assessment.passingScore}%`, 'passing')}
+                  {limit && row('Attempts allowed', limit.max, 'attempts')}
+                  {limit && row('Attempts used', limit.used, 'attempts-used')}
+                </div>
 
-            <div className="border-t border-slate-100 mt-5 pt-5 space-y-1.5">
-              <p className="text-xs text-slate-500">• The timer starts as soon as you begin.</p>
-              <p className="text-xs text-slate-500">• You cannot pause once started.</p>
-              <p className="text-xs text-slate-500">• Make sure you have a stable connection.</p>
-            </div>
+                <div className="border-t border-slate-100 mt-5 pt-5 space-y-1.5">
+                  {assessment.durationMinutes ? (
+                    <p className="text-xs text-slate-500">• The timer starts as soon as you begin.</p>
+                  ) : null}
+                  <p className="text-xs text-slate-500">• Your answers are submitted together when you finish.</p>
+                  <p className="text-xs text-slate-500">• Make sure you have a stable connection.</p>
+                </div>
 
-            <button
-              onClick={() => navigate('/candidate/assessments/screen')}
-              className="w-full mt-6 py-3 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary-dark"
-            >
-              Begin assessment
-            </button>
+                {noAttemptsLeft && (
+                  <p role="alert" className="mt-5 text-sm text-red-600 text-center">
+                    You've used all {limit.max} attempt{limit.max === 1 ? '' : 's'} allowed for this assessment.
+                  </p>
+                )}
+                {questionCount === 0 && (
+                  <p role="alert" className="mt-5 text-sm text-red-600 text-center">This assessment has no questions yet.</p>
+                )}
+                <button
+                  onClick={() => navigate(`/candidate/assessments/${id}/screen`)}
+                  disabled={noAttemptsLeft || questionCount === 0}
+                  className="w-full mt-6 py-3 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Begin assessment
+                </button>
+                <Link to="/candidate/assessments" className="mt-3 block text-center text-sm font-medium text-slate-500 hover:text-slate-700">
+                  Cancel
+                </Link>
+              </>
+            )}
           </div>
         </main>
       </div>

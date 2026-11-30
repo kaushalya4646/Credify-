@@ -3,7 +3,6 @@ const {
   getSkills,
   createSkill,
   updateSkill,
-  deleteSkill,
   createSkillCategory,
   updateSkillCategory,
   deleteSkillCategory,
@@ -21,6 +20,5 @@ router.put("/categories/:categoryName", requireAuth, requireRole("ADMIN"), updat
 router.delete("/categories/:categoryName", requireAuth, requireRole("ADMIN"), deleteSkillCategory);
 
 router.put("/:id", requireAuth, requireRole("ADMIN"), updateSkill);
-router.delete("/:id", requireAuth, requireRole("ADMIN"), deleteSkill);
 
 module.exports = router;

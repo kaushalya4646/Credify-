@@ -1,11 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useContentPage } from '../utils/contentPages'
 
-const stats = [
-  { value: '12,000+', label: 'Verified candidates' },
-  { value: '480+', label: 'Partner employers' },
-  { value: '35+', label: 'Career role tracks' },
-]
+import { PLATFORM_STATS as stats } from '../content/platformStats'
 
 export default function AboutUsPage() {
   // The text sections are edited by admins on the "Manage About Us" page.

@@ -1,6 +1,6 @@
 const prisma = require("../lib/prisma");
-const crypto = require("crypto");
-const bcrypt = require("bcrypt"); // if your authController uses bcryptjs instead, change this require
+const { sendMail } = require("../lib/mailer");
+const { createPasswordReset } = require("./authController");
 
 async function getAllUsers(req, res) {
   try {
@@ -101,24 +101,26 @@ async function updateUser(req, res) {
   }
 }
 
+// POST /api/admin/users/:id/reset-password — emails the user a reset link (the same
+// flow as "Forgot password"). The current password keeps working until they use it,
+// and no password is ever generated or shown to the admin.
 async function resetUserPassword(req, res) {
   try {
-    const { id } = req.params;
-    const tempPassword = crypto.randomBytes(6).toString("hex"); // 12-char temp password
-    const passwordHash = await bcrypt.hash(tempPassword, 10);
-
-    await prisma.user.update({
-      where: { id },
-      data: { passwordHash },
+    const user = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, name: true, email: true },
     });
+    if (!user) return res.status(404).json({ error: "User not found." });
 
-    // No email service exists in this project, so the temp password is
-    // returned directly for the admin to relay to the user manually.
-    res.json({ tempPassword });
-  } catch (err) {
-    if (err.code === "P2025") {
-      return res.status(404).json({ error: "User not found." });
+    const email = await createPasswordReset(user, { byAdmin: true });
+    try {
+      await sendMail(email);
+    } catch (err) {
+      console.error(`Admin password reset email to user ${user.id} failed:`, err.message);
+      return res.status(502).json({ error: "The reset link couldn't be emailed. Please try again." });
     }
+    res.json({ message: "A password reset link has been sent to their email.", email: user.email });
+  } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Could not reset password." });
   }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
-import NotificationsMenu from "../components/NotificationsMenu";
+import HeaderMenus from "../components/HeaderMenus";
 import { api } from "../api/client";
 
 const navItems = [
@@ -42,24 +42,49 @@ function daysLeft(iso) {
   return days === 1 ? "1 day left" : `${days} days left`;
 }
 
-function JobCard({ job, onApplied }) {
+function JobCard({ job, onApplicationChange }) {
   const [open, setOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [error, setError] = useState("");
   const applied = job.hasApplied;
+
+  // Re-reads this job's application (used when another tab changed it).
+  async function refreshApplication() {
+    const fresh = await api.get(`/api/jobs/${job.id}`);
+    onApplicationChange(job.id, fresh.application);
+  }
 
   async function apply() {
     setApplying(true);
     setError("");
     try {
-      await api.post(`/api/jobs/${job.id}/apply`);
-      onApplied(job.id);
+      const application = await api.post(`/api/jobs/${job.id}/apply`);
+      onApplicationChange(job.id, { id: application.id, status: application.status });
     } catch (err) {
       // Already applied (e.g. from another tab): just show it as applied.
-      if (/already applied/i.test(err.message || "")) onApplied(job.id);
+      if (/already applied/i.test(err.message || "")) await refreshApplication().catch(() => {});
       else setError(err.message || "Could not apply to this job.");
     } finally {
       setApplying(false);
+    }
+  }
+
+  async function withdraw() {
+    setWithdrawing(true);
+    setError("");
+    try {
+      const application = await api.put(`/api/jobs/applications/${job.application.id}/withdraw`);
+      onApplicationChange(job.id, { id: application.id, status: application.status });
+      setConfirmingWithdraw(false);
+    } catch (err) {
+      if (/already been withdrawn/i.test(err.message || "")) {
+        await refreshApplication().catch(() => {});
+        setConfirmingWithdraw(false);
+      } else setError(err.message || "Could not withdraw your application.");
+    } finally {
+      setWithdrawing(false);
     }
   }
 
@@ -134,14 +159,40 @@ function JobCard({ job, onApplied }) {
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        {applied ? (
-          <button
-            type="button"
-            disabled
-            className="inline-flex min-h-10 items-center rounded-lg bg-green-50 px-5 text-sm font-semibold text-green-700"
-          >
-            ✓ Applied
-          </button>
+        {applied && confirmingWithdraw ? (
+          <div data-testid="withdraw-confirm" className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+            <span className="text-sm text-red-800">Withdraw your application? The recruiter will no longer see you as an applicant.</span>
+            <button
+              type="button"
+              onClick={withdraw}
+              disabled={withdrawing}
+              className="inline-flex min-h-9 items-center rounded-lg bg-red-600 px-4 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {withdrawing ? "Withdrawing…" : "Yes, withdraw"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingWithdraw(false)}
+              disabled={withdrawing}
+              className="inline-flex min-h-9 items-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : applied ? (
+          <>
+            <span className="inline-flex min-h-10 items-center rounded-lg bg-green-50 px-5 text-sm font-semibold text-green-700">
+              ✓ Applied
+            </span>
+            <button
+              type="button"
+              onClick={() => { setError(""); setConfirmingWithdraw(true); }}
+              disabled={!job.application?.id}
+              className="inline-flex min-h-10 items-center rounded-lg border border-red-200 px-4 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+            >
+              Withdraw
+            </button>
+          </>
         ) : (
           <button
             type="button"
@@ -199,8 +250,11 @@ export default function BrowseJobsPage() {
     return () => clearTimeout(timer);
   }, [title, location]);
 
-  function markApplied(jobId) {
-    setJobs((list) => list.map((j) => (j.id === jobId ? { ...j, hasApplied: true } : j)));
+  // application: { id, status } after applying or withdrawing.
+  function updateApplication(jobId, application) {
+    setJobs((list) =>
+      list.map((j) => (j.id === jobId ? { ...j, application, hasApplied: application?.status === "Applied" } : j)),
+    );
   }
 
   const filtered = Boolean(title.trim() || location.trim());
@@ -244,7 +298,7 @@ export default function BrowseJobsPage() {
               Open positions from recruiters, matched against your verified skills.
             </p>
           </div>
-          <NotificationsMenu />
+          <HeaderMenus />
         </header>
 
         <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
@@ -302,7 +356,7 @@ export default function BrowseJobsPage() {
               </p>
               <div className="space-y-4">
                 {sorted.map((job) => (
-                  <JobCard key={job.id} job={job} onApplied={markApplied} />
+                  <JobCard key={job.id} job={job} onApplicationChange={updateApplication} />
                 ))}
               </div>
             </>

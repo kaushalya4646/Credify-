@@ -427,7 +427,7 @@ export default function AssessmentsPage() {
                     </button>
                     <button
                       onClick={() =>
-                        navigate(`/candidate/assessments/${a.id}/screen`)
+                        navigate(`/candidate/assessments/${a.id}/start`)
                       }
                       className="min-h-12 rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark"
                     >
@@ -437,7 +437,7 @@ export default function AssessmentsPage() {
                 ) : (
                   <button
                     onClick={() =>
-                      navigate(`/candidate/assessments/${a.id}/screen`)
+                      navigate(`/candidate/assessments/${a.id}/start`)
                     }
                     className="mt-5 min-h-12 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-dark"
                   >

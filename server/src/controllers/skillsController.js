@@ -109,32 +109,6 @@ async function updateSkill(req, res) {
   }
 }
 
-async function deleteSkill(req, res) {
-  try {
-    const { id } = req.params;
-
-    const skill = await prisma.skill.findUnique({ where: { id }, include: referenceCounts });
-    if (!skill) {
-      return res.status(404).json({ error: "Skill not found." });
-    }
-    if (isInUse(skill)) {
-      return res.status(409).json({
-        error: `Cannot delete this skill because it's in use by ${describeUsage(skill._count)}.`,
-      });
-    }
-
-    await prisma.skill.delete({ where: { id } });
-    res.status(204).send();
-  } catch (err) {
-    // Something started referencing it between the check and the delete.
-    if (err.code === "P2003") {
-      return res.status(409).json({ error: "Cannot delete this skill because it's in use." });
-    }
-    console.error(err);
-    res.status(500).json({ error: "Could not delete skill." });
-  }
-}
-
 async function createSkillCategory(req, res) {
   try {
     const { type, status } = req.body;
@@ -255,7 +229,6 @@ module.exports = {
   getSkills,
   createSkill,
   updateSkill,
-  deleteSkill,
   createSkillCategory,
   updateSkillCategory,
   deleteSkillCategory,

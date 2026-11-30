@@ -182,11 +182,14 @@ async function findResetToken(token, db = prisma) {
   return { record };
 }
 
-function resetEmail(name, link) {
+function resetEmail(name, link, { byAdmin = false } = {}) {
+  const intro = byAdmin
+    ? "A Credify administrator started a password reset for your account."
+    : "We received a request to reset the password for your Credify account.";
   const text = [
     `Hi ${name},`,
     "",
-    "We received a request to reset the password for your Credify account.",
+    intro,
     `Reset it here (the link works for 1 hour and only once):`,
     link,
     "",
@@ -194,7 +197,7 @@ function resetEmail(name, link) {
   ].join("\n");
   const html = `
     <p>Hi ${escapeHtml(name)},</p>
-    <p>We received a request to reset the password for your Credify account.</p>
+    <p>${intro}</p>
     <p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#2563EB;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Reset your password</a></p>
     <p style="color:#64748b;font-size:13px">This link works for 1 hour and can only be used once.<br>
     If the button doesn't work, copy this into your browser:<br>${link}</p>
@@ -204,6 +207,22 @@ function resetEmail(name, link) {
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// Creates a fresh reset token for the user (retiring any earlier unused ones) and
+// returns the email to send. Shared by "Forgot password" and the admin's reset action.
+async function createPasswordReset(user, { byAdmin = false } = {}) {
+  const token = crypto.randomBytes(32).toString("hex");
+  await prisma.$transaction([
+    // Only the newest link works: earlier unused ones are retired.
+    prisma.passwordResetToken.updateMany({ where: { userId: user.id, used: false }, data: { used: true } }),
+    prisma.passwordResetToken.create({
+      data: { userId: user.id, tokenHash: hashResetToken(token), expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
+    }),
+  ]);
+  const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "");
+  const link = `${clientUrl}/reset-password?token=${token}`;
+  return { to: user.email, subject: "Reset your Credify password", ...resetEmail(user.name, link, { byAdmin }) };
 }
 
 // POST /api/auth/forgot-password { email } — same response whether or not the account exists.
@@ -218,18 +237,9 @@ async function forgotPassword(req, res) {
     });
 
     if (user) {
-      const token = crypto.randomBytes(32).toString("hex");
-      await prisma.$transaction([
-        // Only the newest link works: earlier unused ones are retired.
-        prisma.passwordResetToken.updateMany({ where: { userId: user.id, used: false }, data: { used: true } }),
-        prisma.passwordResetToken.create({
-          data: { userId: user.id, tokenHash: hashResetToken(token), expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
-        }),
-      ]);
-      const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "");
-      const link = `${clientUrl}/reset-password?token=${token}`;
+      const email = await createPasswordReset(user);
       // Sent in the background so the response (and its timing) is the same either way.
-      sendMail({ to: user.email, subject: "Reset your Credify password", ...resetEmail(user.name, link) })
+      sendMail(email)
         .then((info) => console.log(`Password reset email for user ${user.id} accepted by the mail server (${info.messageId}).`))
         .catch((err) => console.error(`Password reset email to user ${user.id} failed:`, err.message));
     }
@@ -495,6 +505,7 @@ async function setTwoFactor(req, res) {
 }
 
 module.exports = {
+  createPasswordReset,
   register,
   login,
   me,

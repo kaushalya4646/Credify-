@@ -108,25 +108,6 @@ function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-// Static: there's no permissions system behind this yet; it describes what admins can do.
-const initialPermissions = [
-  { key: "users", label: "Manage users", description: "Create, suspend, edit and delete candidate, recruiter and admin accounts.", enabled: true },
-  { key: "content", label: "Manage content", description: "Edit help center, privacy policy, terms of service, about us and feedback.", enabled: true },
-  { key: "assessments", label: "Manage assessments", description: "Create, edit, publish and remove assessments and question banks.", enabled: true },
-  { key: "careerRolesSkills", label: "Manage career roles & skills", description: "Edit the career role and skill taxonomy used across the platform.", enabled: true },
-  { key: "reports", label: "View reports & analytics", description: "Access platform-wide usage, verification and recruitment reports.", enabled: true },
-  { key: "systemSettings", label: "Manage system settings", description: "Change platform-wide configuration, security and danger-zone actions.", enabled: false },
-];
-
-// Static: there's no audit log behind this yet.
-const initialActivityLog = [
-  { id: 1, action: "Suspended account", detail: "Suspended recruiter account rajnazeer@gmail.com", time: "Today, 10:12 AM" },
-  { id: 2, action: "Published assessment", detail: "Published \"Java Programming\" assessment", time: "Yesterday, 4:05 PM" },
-  { id: 3, action: "Updated content", detail: "Edited the Privacy Policy \"Data sharing\" section", time: "Yesterday, 2:40 PM" },
-  { id: 4, action: "Reviewed feedback", detail: "Marked a bug report from chethina.sri@example.com as reviewed", time: "2 days ago" },
-  { id: 5, action: "Added career role", detail: "Added \"Cloud Engineer\" as a new career role", time: "4 days ago" },
-];
-
 export default function AdminProfilePage() {
   const [profile, setProfile] = useState(null); // { id, name, email, role, createdAt }
   const [loading, setLoading] = useState(true);
@@ -136,8 +117,6 @@ export default function AdminProfilePage() {
   const [profileError, setProfileError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [permissions] = useState(initialPermissions);
-  const [activityLog] = useState(initialActivityLog);
 
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
@@ -250,7 +229,7 @@ export default function AdminProfilePage() {
               My profile
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Your admin account, permissions and recent activity on Credify.
+              Your admin account and sign-in security on Credify.
             </p>
           </div>
           <div className="flex items-center gap-4" ref={menuRef}>
@@ -438,65 +417,6 @@ export default function AdminProfilePage() {
           </div>
           )}
 
-          <div className="grid grid-cols-3 gap-6">
-            {/* Permissions */}
-            <div className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-medium text-slate-900 mb-1">
-                Role & permissions
-                <span title="Static example content; there is no system behind this yet." className="ml-2 align-middle inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">Example data</span>
-              </h3>
-              <p className="text-sm text-slate-500 mb-4">
-                What your admin role can do on the platform. Permissions are
-                assigned by a super admin.
-              </p>
-              <div className="space-y-3">
-                {permissions.map((p) => (
-                  <div
-                    key={p.key}
-                    className="flex items-start justify-between gap-4 border-t border-slate-100 first:border-0 pt-3 first:pt-0"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {p.label}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {p.description}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        p.enabled
-                          ? "bg-green-50 text-green-700"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {p.enabled ? "✓ Enabled" : "Not enabled"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Activity log */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-medium text-slate-900 mb-1">
-                Recent activity
-                <span title="Static example content; there is no system behind this yet." className="ml-2 align-middle inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">Example data</span>
-              </h3>
-              <p className="text-sm text-slate-500 mb-4">
-                Your most recent admin actions.
-              </p>
-              <div className="space-y-4">
-                {activityLog.map((a) => (
-                  <div key={a.id} className="text-sm">
-                    <p className="font-medium text-slate-900">{a.action}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{a.detail}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">{a.time}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
         </main>
       </div>
 

@@ -4,6 +4,7 @@ import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
+import { computeSkillGaps, gapLink } from "../utils/skillGaps";
 
 const navItems = [
   { label: 'Dashboard', to: '/candidate/dashboard' },
@@ -14,11 +15,28 @@ const navItems = [
   { label: 'My Profile', to: '/candidate/profile' },
 ]
 
-const recommendedActions = [
-  { title: 'Complete verified skill profile', link: 'Go to My Profile ›', to: '/candidate/profile' },
-  { title: 'Take recommended React assessment', link: 'Start assessment ›', to: '/candidate/assessments' },
-  { title: 'Share profile with recruiters', link: 'Share profile ›', action: 'share' },
-]
+// The assessment suggestion between these comes from the candidate's real skill gaps.
+const PROFILE_ACTION = { title: 'Complete verified skill profile', link: 'Go to My Profile ›', to: '/candidate/profile' }
+const SHARE_ACTION = { title: 'Share profile with recruiters', link: 'Share profile ›', action: 'share' }
+
+// Recommendation for the top skill gap of the target role (same calculation as
+// the Skill Gaps page). null = nothing to recommend (e.g. recommendations off).
+function skillGapAction({ role, gaps }) {
+  if (!role) return { id: 'gap', title: 'Choose a target career role', link: 'Choose a role ›', to: '/candidate/career-role' }
+  if (gaps.length === 0) {
+    return { id: 'gap', title: `You've verified every skill ${role.name} needs. Great work!`, note: true }
+  }
+  const top = gaps.find((g) => g.assessment)
+  if (!top) {
+    return { id: 'gap', title: `No assessment is available yet for ${gaps[0].name}`, link: 'View skill gaps ›', to: '/candidate/skill-gaps' }
+  }
+  return {
+    id: 'gap',
+    title: `${top.status === 'in-progress' ? 'Finish verifying' : 'Verify'} ${top.name}: take the ${top.assessment.title} assessment`,
+    link: 'Start assessment ›',
+    to: gapLink(top),
+  }
+}
 
 
 export default function CandidateDashboardPage() {
@@ -33,6 +51,7 @@ export default function CandidateDashboardPage() {
   const [attempts, setAttempts] = useState([])
   const [assessments, setAssessments] = useState([])
   const [selectedRole, setSelectedRole] = useState(null)
+  const [skillRecommendations, setSkillRecommendations] = useState(true)
   // "Share profile": null | 'checking' | 'confirm' | 'saving' | { kind: 'already' | 'shared' | 'error', text }
   const [share, setShare] = useState(null)
 
@@ -49,12 +68,15 @@ export default function CandidateDashboardPage() {
   useEffect(() => {
     async function loadDashboardData() {
       try {
-        const [verificationsData, attemptsData, assessmentsData, selectedRoleData] = await Promise.all([
+        const [verificationsData, attemptsData, assessmentsData, selectedRoleData, settings] = await Promise.all([
           api.get('/api/skill-verifications/me'),
           api.get('/api/assessments/attempts/me'),
           api.get('/api/assessments'),
           api.get('/api/career-roles/me/selected'),
+          api.get('/api/settings/public').catch(() => null),
         ])
+        // Admins can turn skill recommendations off in System Settings.
+        setSkillRecommendations(settings?.skillRecommendations !== false)
         setVerifications(verificationsData || [])
         setAttempts(attemptsData || [])
         setAssessments(assessmentsData || [])
@@ -71,6 +93,11 @@ export default function CandidateDashboardPage() {
   function toggleMenu(name) {
     setOpenMenu((m) => (m === name ? null : name))
   }
+
+  const gapAction = loading || !skillRecommendations
+    ? null
+    : skillGapAction({ role: selectedRole, ...computeSkillGaps(selectedRole, verifications, attempts, assessments) })
+  const recommendedActions = [PROFILE_ACTION, gapAction, SHARE_ACTION].filter(Boolean)
 
   const verifiedCount = verifications.filter((v) => v.status === 'Verified').length
   // Distinct assessments, so retakes don't inflate the count.
@@ -447,7 +474,7 @@ export default function CandidateDashboardPage() {
               <h3 className="text-base font-semibold text-gray-900">Recommended Actions</h3>
               <ul className="mt-4 space-y-4">
                 {recommendedActions.map((a) => (
-                  <li key={a.title} className="flex gap-3 border-b border-gray-200 pb-2">
+                  <li key={a.id || a.title} data-action={a.id || undefined} className="flex gap-3 border-b border-gray-200 pb-2">
                     <div>
                       <p className="text-sm font-medium text-gray-900">{a.title}</p>
                       {a.action === 'share' ? (
@@ -469,7 +496,7 @@ export default function CandidateDashboardPage() {
                             </p>
                           )}
                         </>
-                      ) : (
+                      ) : a.note ? null : (
                         <Link to={a.to} className="text-sm font-semibold text-primary hover:underline">
                           {a.link}
                         </Link>

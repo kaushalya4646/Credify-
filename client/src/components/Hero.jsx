@@ -1,10 +1,6 @@
 import { Link } from 'react-router-dom'
 
-const stats = [
-  { value: '24,000+', label: 'Verified IT Professionals' },
-  { value: '320+', label: 'Partner Recruiters' },
-  { value: '34%', label: 'Average Salary Boost' },
-]
+import { PLATFORM_STATS as stats } from '../content/platformStats'
 
 const skills = [
   { name: 'Algorithms & System Design', rank: 'Top 3%' },

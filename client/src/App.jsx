@@ -35,7 +35,6 @@ import CareerRoleDetailsPage from './pages/CareerRoleDetailsPage'
 import AssessmentInstructionsPage from './pages/AssessmentInstructionsPage'
 import MyJobsPage from './pages/MyJobsPage'
 import AdminAssessmentEditorPage from './pages/AdminAssessmentEditorPage'
-import AdminPlatformContentPage from './pages/AdminPlatformContentPage'
 
 // routes for pages in landing page(footer)
 import ContactPage from './pages/ContactPage'
@@ -106,7 +105,6 @@ export default function App() {
       <Route path="/recruiter/jobs" element={<ProtectedRoute role="RECRUITER"><MyJobsPage /></ProtectedRoute>} />
 
       <Route path="/admin/assessments/editor/:id" element={<ProtectedRoute role="ADMIN"><AdminAssessmentEditorPage /></ProtectedRoute>} />
-      <Route path="/admin/content" element={<ProtectedRoute role="ADMIN"><AdminPlatformContentPage /></ProtectedRoute>} />
 
       <Route path="*" element={<NotFoundPage />} />
 

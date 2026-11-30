@@ -44,14 +44,14 @@ async function request(method, path, body) {
     // some responses (like DELETE) have no body
   }
 
-  if (!response.ok) failRequest(data, token);
+  if (!response.ok) failRequest(data, token, response.status);
 
   return data;
 }
 
 // Throws the API's error message; signed-in requests that hit a suspension or
 // maintenance mode also sign the user out.
-function failRequest(data, token) {
+function failRequest(data, token, status) {
   const message = (data && data.error) || "Something went wrong.";
   // Only for signed-in requests: someone trying to log in just sees the message.
   if (token && data && data.code === "ACCOUNT_SUSPENDED") {
@@ -60,7 +60,9 @@ function failRequest(data, token) {
   if (token && data && data.code === "PLATFORM_DISABLED") {
     forceLogout("Credify is under maintenance. Please try again later.");
   }
-  throw new Error(message);
+  const error = new Error(message);
+  error.status = status;
+  throw error;
 }
 
 // Fetches a file the API sends as an attachment (e.g. a data export) and opens

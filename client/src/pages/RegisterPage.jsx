@@ -340,12 +340,12 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          {/* TODO: point these at the Terms and Privacy pages when they exist */}
+          {/* New tab, so what's typed in the form isn't lost. */}
           <p className="mt-5 text-center text-xs leading-[18px] text-gray-500">
             By creating an account, you agree to the{' '}
-            <a href="#" className="font-semibold text-primary hover:underline">Terms of service</a>{' '}
+            <a href="/terms-of-service" target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">Terms of service</a>{' '}
             and{' '}
-            <a href="#" className="font-semibold text-primary hover:underline">Privacy policy</a>.
+            <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">Privacy policy</a>.
           </p>
 
           <div className="mt-6 border-t border-gray-200 pt-6 text-center">

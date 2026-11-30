@@ -4,7 +4,6 @@ const {
   createCareerRole,
   updateCareerRole,
   deleteCareerRole,
-  addSkillToCareerRole,
   getCareerRoleById,
   selectCareerRole,
   getMySelectedCareerRole,
@@ -22,6 +21,5 @@ router.get("/:id", requireAuth, getCareerRoleById);
 router.post("/", requireAuth, requireRole("ADMIN"), createCareerRole);
 router.put("/:id", requireAuth, requireRole("ADMIN"), updateCareerRole);
 router.delete("/:id", requireAuth, requireRole("ADMIN"), deleteCareerRole);
-router.post("/:id/skills", requireAuth, requireRole("ADMIN"), addSkillToCareerRole);
 
 module.exports = router;

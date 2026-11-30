@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
-import NotificationsMenu from "../components/NotificationsMenu";
-import { api } from "../api/client";
+import HeaderMenus from "../components/HeaderMenus";
+import { loadSkillGaps, gapLink } from "../utils/skillGaps";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -17,53 +17,23 @@ export default function SkillGapsPage() {
   const { pathname } = useLocation();
 
   const [loading, setLoading] = useState(true);
-  const [role, setRole] = useState(null);
-  const [verifications, setVerifications] = useState([]);
-  const [attempts, setAttempts] = useState([]);
+  const [gapData, setGapData] = useState(null);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const selected = await api.get("/api/career-roles/me/selected");
-        setRole(selected);
-        if (selected) {
-          const [verData, attData] = await Promise.all([
-            api.get("/api/skill-verifications/me"),
-            api.get("/api/assessments/attempts/me"),
-          ]);
-          setVerifications(verData || []);
-          setAttempts(attData || []);
-        }
-      } catch (err) {
-        console.error("Failed to load skill gaps:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
+    loadSkillGaps()
+      .then(setGapData)
+      .catch((err) => console.error("Failed to load skill gaps:", err))
+      .finally(() => setLoading(false));
   }, []);
 
-  function statusFor(skillId) {
-    // A failed attempt also leaves a "Not Verified" record, so check the status.
-    const verified = verifications.some(
-      (v) => v.skillId === skillId && v.status === "Verified",
-    );
-    if (verified) return "verified";
-    const attempted = attempts.some((a) => a.assessment?.skillId === skillId);
-    if (attempted) return "in-progress";
-    return "missing";
-  }
-
+  // Same calculation as the dashboard's recommendation (utils/skillGaps).
+  const role = gapData?.role || null;
   const required = role?.requiredSkills || [];
-  const withStatus = required.map((s) => ({ ...s, status: statusFor(s.skillId) }));
-
-  const matched = withStatus.filter((s) => s.status === "verified");
-  const inProgress = withStatus.filter((s) => s.status === "in-progress");
-  const missing = withStatus.filter((s) => s.status === "missing");
-
-  const matchPct = required.length
-    ? Math.round((matched.length / required.length) * 100)
-    : 0;
+  const withStatus = gapData?.skills || [];
+  const matched = gapData?.matched || [];
+  const inProgress = gapData?.inProgress || [];
+  const missing = gapData?.missing || [];
+  const matchPct = gapData?.matchPct || 0;
 
   return (
     <div className="flex min-h-screen bg-[#F5F7FB]">
@@ -103,7 +73,7 @@ export default function SkillGapsPage() {
               See how your verified skills compare to your target career role.
             </p>
           </div>
-          <NotificationsMenu />
+          <HeaderMenus />
         </header>
 
         <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
@@ -203,10 +173,11 @@ export default function SkillGapsPage() {
                             : `Finish an assessment to verify ${s.name}`}
                         </p>
                         <Link
-                          to="/candidate/assessments"
+                          to={gapLink(s)}
+                          data-gap-link={s.skillId}
                           className="text-sm font-semibold text-primary hover:underline"
                         >
-                          Go to assessments →
+                          {s.assessment ? "Start assessment →" : "Go to assessments →"}
                         </Link>
                       </div>
                     ))}

@@ -132,6 +132,9 @@ export default function AdminCareerRolesPage() {
   const [editingRole, setEditingRole] = useState(null); // { id, name, category, status, skillsText }
   const [deletingRole, setDeletingRole] = useState(null); // { id, name }
   const [viewingRole, setViewingRole] = useState(null);
+  const [message, setMessage] = useState(null); // { kind: "success" | "error", text } for row actions
+  const [formError, setFormError] = useState(""); // shown inside the open dialog
+  useEffect(() => setFormError(""), [addingRole, editingRole?.id, deletingRole?.id]);
 
   const [openMenu, setOpenMenu] = useState(null);
   const menuRef = useRef(null);
@@ -205,8 +208,7 @@ export default function AdminCareerRolesPage() {
       setAddingRole(false);
       await loadRoles();
     } catch (err) {
-      console.error("Failed to create career role:", err);
-      alert(err?.message || "Could not create this career role.");
+      setFormError(err?.message || "Could not create this career role.");
     }
   }
 
@@ -222,6 +224,7 @@ export default function AdminCareerRolesPage() {
 
   async function duplicateRole(r) {
     setOpenMenuIndex(null);
+    setMessage(null);
     try {
       await api.post("/api/career-roles", {
         name: `${r.name} (copy)`,
@@ -231,20 +234,19 @@ export default function AdminCareerRolesPage() {
       });
       await loadRoles();
     } catch (err) {
-      console.error("Failed to duplicate career role:", err);
-      alert(err?.message || "Could not duplicate this career role.");
+      setMessage({ kind: "error", text: err?.message || "Could not duplicate this career role." });
     }
   }
 
   async function toggleStatus(r) {
     setOpenMenuIndex(null);
     const newStatus = r.status === "Active" ? "Inactive" : "Active";
+    setMessage(null);
     try {
       await api.put(`/api/career-roles/${r.id}`, { status: newStatus });
       await loadRoles();
     } catch (err) {
-      console.error("Failed to update status:", err);
-      alert("Could not update this role's status.");
+      setMessage({ kind: "error", text: err?.message || "Could not update this role's status." });
     }
   }
 
@@ -271,8 +273,7 @@ export default function AdminCareerRolesPage() {
       setEditingRole(null);
       await loadRoles();
     } catch (err) {
-      console.error("Failed to update career role:", err);
-      alert(err?.message || "Could not save changes for this role.");
+      setFormError(err?.message || "Could not save changes for this role.");
     }
   }
 
@@ -282,8 +283,7 @@ export default function AdminCareerRolesPage() {
       setDeletingRole(null);
       await loadRoles();
     } catch (err) {
-      console.error("Failed to delete career role:", err);
-      alert(err?.message || "Could not delete this career role.");
+      setFormError(err?.message || "Could not delete this career role.");
     }
   }
 
@@ -386,6 +386,18 @@ export default function AdminCareerRolesPage() {
         </header>
 
         <main className="p-10 space-y-6">
+          {message && (
+            <div
+              role={message.kind === "error" ? "alert" : "status"}
+              data-testid="page-message"
+              className={`flex items-start justify-between gap-3 rounded-lg px-4 py-2 text-sm font-medium ${
+                message.kind === "error" ? "bg-red-50 text-red-700" : "bg-[#E8F5EE] text-[#15803D]"
+              }`}
+            >
+              <span>{message.text}</span>
+              <button type="button" aria-label="Dismiss" onClick={() => setMessage(null)} className="opacity-60 hover:opacity-100">✕</button>
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-6">
             <div className="bg-white rounded-2xl border border-slate-200 p-6">
               <p className="text-sm text-slate-500 mb-2">Total career roles</p>
@@ -712,6 +724,7 @@ export default function AdminCareerRolesPage() {
                 Separate each skill with a comma. New skill names will be created automatically.
               </p>
             </div>
+            {formError && <p role="alert" data-testid="form-error" className="text-sm text-red-600">{formError}</p>}
             <button
               type="submit"
               className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
@@ -792,6 +805,7 @@ export default function AdminCareerRolesPage() {
                 Separate each skill with a comma. This replaces the full list of required skills.
               </p>
             </div>
+            {formError && <p role="alert" data-testid="form-error" className="text-sm text-red-600">{formError}</p>}
             <button
               type="submit"
               className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
@@ -812,6 +826,7 @@ export default function AdminCareerRolesPage() {
             </span>
             ? This cannot be undone.
           </p>
+          {formError && <p role="alert" data-testid="form-error" className="mb-4 text-sm text-red-600">{formError}</p>}
           <div className="flex gap-3">
             <button
               onClick={() => setDeletingRole(null)}

@@ -118,8 +118,15 @@ async function getAssessmentById(req, res) {
 
     // Candidates get a shuffled order when the setting is on; admins (the
     // question editor) always see the stored order.
-    if (req.user.role !== "ADMIN" && (await getSettings()).randomizeQuestions) {
+    const settings = req.user.role !== "ADMIN" ? await getSettings() : null;
+    if (settings?.randomizeQuestions) {
       assessment.questions = shuffle(assessment.questions);
+    }
+
+    // Candidates also get their attempt allowance (the same rule starting an attempt enforces).
+    if (req.user.role === "CANDIDATE") {
+      const used = await prisma.assessmentAttempt.count({ where: { userId: req.user.userId, assessmentId: id } });
+      assessment.attemptLimit = { max: settings.maxAttempts, used, remaining: Math.max(0, settings.maxAttempts - used) };
     }
 
     res.json(assessment);

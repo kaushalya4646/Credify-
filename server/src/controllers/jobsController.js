@@ -174,10 +174,11 @@ async function loadOwnJob(req, res) {
   return job;
 }
 
+// Applicant counts leave out withdrawn applications.
 async function fullJob(id) {
   const job = await prisma.job.findUnique({
     where: { id },
-    include: { ...jobSkillsInclude, _count: { select: { applications: true } } },
+    include: { ...jobSkillsInclude, _count: { select: { applications: { where: { status: "Applied" } } } } },
   });
   const { jobSkills, _count, ...rest } = job;
   return { ...rest, skills: formatSkills(jobSkills), applicationsCount: _count.applications };
@@ -290,7 +291,7 @@ async function listMyJobs(req, res) {
     const jobs = await prisma.job.findMany({
       where: { recruiterId: req.user.userId },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      include: { ...jobSkillsInclude, _count: { select: { applications: true } } },
+      include: { ...jobSkillsInclude, _count: { select: { applications: { where: { status: "Applied" } } } } },
     });
     res.json(
       jobs.map(({ jobSkills, _count, ...job }) => ({
@@ -321,7 +322,7 @@ async function getJobById(req, res) {
     const { jobSkills, ...rest } = job;
     const result = { ...rest, skills: formatSkills(jobSkills) };
     if (privileged) {
-      result.applicationsCount = await prisma.application.count({ where: { jobId: job.id } });
+      result.applicationsCount = await prisma.application.count({ where: { jobId: job.id, status: "Applied" } });
     }
     if (req.user.role === "CANDIDATE") {
       const [verified, application, settings] = await Promise.all([
@@ -426,7 +427,7 @@ async function applyToJob(req, res) {
       type: "application_received",
       title: `New application received for ${job.title}`,
       detail: `${candidate?.name ?? "A candidate"} applied.`,
-      link: "/recruiter/jobs",
+      link: `/recruiter/jobs?applicants=${job.id}`,
     });
     res.status(existing ? 200 : 201).json(application);
   } catch (err) {
@@ -436,6 +437,42 @@ async function applyToJob(req, res) {
     }
     console.error(err);
     res.status(500).json({ error: "Could not apply to job." });
+  }
+}
+
+// GET /api/jobs/:id/applications — the job's owner only. Active applications
+// first, newest first; withdrawn ones are kept (marked) so the history is visible.
+async function listJobApplications(req, res) {
+  try {
+    const job = await loadOwnJob(req, res);
+    if (!job) return;
+    const applications = await prisma.application.findMany({
+      where: { jobId: job.id },
+      orderBy: [{ appliedAt: "desc" }, { id: "asc" }],
+      include: {
+        candidate: {
+          select: { id: true, name: true, email: true, candidateProfile: { select: { visibility: true } } },
+        },
+      },
+    });
+    const rows = applications.map((a) => ({
+      id: a.id,
+      status: a.status,
+      appliedAt: a.appliedAt,
+      updatedAt: a.updatedAt,
+      candidate: {
+        userId: a.candidate.id,
+        name: a.candidate.name,
+        email: a.candidate.email,
+        // /recruiter/candidates/:userId shows public profiles only, so only link those.
+        profileAvailable: a.candidate.candidateProfile?.visibility === "public",
+      },
+    }));
+    rows.sort((a, b) => (a.status === "Applied") === (b.status === "Applied") ? 0 : a.status === "Applied" ? -1 : 1);
+    res.json({ jobId: job.id, title: job.title, applications: rows });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not load applications." });
   }
 }
 
@@ -462,6 +499,7 @@ async function withdrawApplication(req, res) {
 }
 
 module.exports = {
+  listJobApplications,
   createJob,
   updateJob,
   publishJob,

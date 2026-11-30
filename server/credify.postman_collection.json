@@ -160,6 +160,99 @@
             },
             "description": "Warning: this really changes the password; the old one stops working. Change it back to test1234 to keep the login requests working.\n\nWorks for any signed-in role (swap the token). The new password must be at least 8 characters; a wrong current password returns 401."
           }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/forgot-password",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"candidate@test.com\"}"
+            },
+            "description": "Warning: emails a real reset link if the account exists.\n\nPublic. Always answers 200 with the same message whether or not the email has an account. The link is valid for 1 hour and only once; requesting another one retires the earlier link. 400 if email is empty."
+          }
+        },
+        {
+          "name": "Check Reset Link",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/reset-password/check",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\": \"REPLACE_RESET_TOKEN\"}"
+            },
+            "description": "Public. Lets the reset page say up front whether a link still works. token is the 64-character value from the emailed link (?token=...). 200 { valid: true }, or 400 with reason invalid | expired | used."
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/reset-password",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\": \"REPLACE_RESET_TOKEN\", \"newPassword\": \"test1234\"}"
+            },
+            "description": "Warning: really changes the account's password and uses up the link.\n\nPublic. newPassword must be at least 8 characters. 400 with reason invalid | expired | used for a bad link."
+          }
+        },
+        {
+          "name": "Turn On Two-Factor (any role)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/auth/2fa",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"enabled\": true}"
+            },
+            "description": "Warning: after this, signing in as this user needs an emailed 6-digit code, so the Login requests return a pendingToken instead of a token. Turn it off again with the next request.\n\nAny signed-in role (swap the token). 503 if email sending isn't set up on the server."
+          }
+        },
+        {
+          "name": "Turn Off Two-Factor (any role)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/auth/2fa",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"enabled\": false, \"password\": \"test1234\"}"
+            },
+            "description": "Turning it off needs the account password (401 if wrong, 400 if missing). Any unused sign-in codes stop working."
+          }
+        },
+        {
+          "name": "Verify Two-Factor Code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/verify-2fa",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pendingToken\": \"REPLACE_PENDING_TOKEN\", \"code\": \"123456\"}"
+            },
+            "description": "Public. Second step of signing in to an account with two-factor on: pendingToken comes from the login response ({ requires2FA: true, pendingToken }), code from the email. 200 returns the normal { token, user }. 400 for a wrong or expired code (5 wrong guesses retire the code); 401 if the pending sign-in expired."
+          }
+        },
+        {
+          "name": "Resend Two-Factor Code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/resend-2fa",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pendingToken\": \"REPLACE_PENDING_TOKEN\"}"
+            },
+            "description": "Warning: emails a new sign-in code; earlier codes stop working.\n\nPublic. 429 if asked again within 30 seconds; 401 if the pending sign-in expired."
+          }
         }
       ]
     },
@@ -207,14 +300,6 @@
               "mode": "raw",
               "raw": "{\"name\": \"Node.js\", \"category\": \"Backend Development\", \"type\": \"Technical skill\", \"status\": \"Inactive\"}"
             }
-          }
-        },
-        {
-          "name": "Delete Skill (admin)",
-          "request": {
-            "method": "DELETE",
-            "url": "{{baseUrl}}/api/skills/REPLACE_SKILL_ID",
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }
           }
         }
       ]
@@ -321,19 +406,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\"name\": \"Backend Developer\", \"description\": \"Builds server-side systems\", \"category\": \"Engineering\", \"status\": \"Active\", \"skillNames\": [\"Node.js\", \"SQL\"]}"
-            }
-          }
-        },
-        {
-          "name": "Attach Skill to Career Role (admin)",
-          "request": {
-            "method": "POST",
-            "url": "{{baseUrl}}/api/career-roles/REPLACE_ROLE_ID/skills",
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"skillId\": \"REPLACE_SKILL_ID\", \"requiredLevel\": \"Intermediate\"}"
             }
           }
         },
@@ -654,6 +726,29 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
             "description": "Warning: permanently deletes the certification from the candidate's profile."
           }
+        },
+        {
+          "name": "Download My Data (candidate)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/candidates/me/export",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "A JSON file (Content-Disposition: attachment; filename=credify-data-YYYY-MM-DD.json) with everything Credify stores about the candidate: account, profile, projects, certifications, verifications, attempts, applications."
+          }
+        },
+        {
+          "name": "Close My Account (candidate)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/candidates/me",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"password\": \"test1234\"}"
+            },
+            "description": "Warning: permanently deletes the account and all of its data. Use a throwaway candidate, not candidate@test.com.\n\nNeeds the account password: 400 if missing, 401 if wrong."
+          }
         }
       ]
     },
@@ -771,7 +866,7 @@
             "method": "POST",
             "url": "{{baseUrl}}/api/admin/users/REPLACE_USER_ID/reset-password",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
-            "description": "Warning: this really changes the target user's password; they can only log in with the returned tempPassword afterwards.\n\nSets a random temporary password and returns it as { tempPassword }. There's no email service, so the admin passes it on."
+            "description": "Warning: emails the user a real password reset link.\n\nStarts the same flow as \"Forgot password\": a reset link (valid 1 hour, single use) is emailed to the user and any earlier unused links stop working. Their current password keeps working until they use the link. No password is generated or returned. 404 if the user doesn't exist; 502 if the email couldn't be sent."
           }
         },
         {
@@ -854,6 +949,24 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
             "description": "All feedback, newest first, with the sender's name, email and role. Optional filters: category (one of the Feedback page's five) and rating (1-5), e.g. ?category=Bug%20report&rating=2."
           }
+        },
+        {
+          "name": "Clean Up Expired Data (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/system/cleanup",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Warning: deletes rows for good.\n\nRemoves only password reset tokens and two-factor codes that are already used or past their expiry. Returns { expiredPasswordResetTokens, expiredTwoFactorCodes } (how many of each were removed)."
+          }
+        },
+        {
+          "name": "List Marketing Submissions (admin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/marketing-submissions?type=demo",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Contact, demo, sales and careers form submissions, newest first. type is optional (contact | demo | sales | careers)."
+          }
         }
       ]
     },
@@ -881,15 +994,6 @@
             "url": "{{baseUrl}}/api/jobs/browse?title=engineer&location=colombo",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
             "description": "Active jobs whose deadline hasn't passed. Optional title and location (matches city or country) filters. Candidates also get match % (left out when the job has no required/preferred skills or matching is off) and hasApplied."
-          }
-        },
-        {
-          "name": "List Open Jobs",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/api/jobs",
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
-            "description": "Same list as Browse Jobs; also accepts separate city and country filters."
           }
         },
         {
@@ -982,6 +1086,15 @@
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
             "description": "Warning: withdraws the candidate's application.\n\nOnly the candidate's own application. It's kept with status Withdrawn, not deleted; withdrawing twice returns 409."
           }
+        },
+        {
+          "name": "List Job Applications (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs/REPLACE_JOB_ID/applications",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{recruiterToken}}" }] },
+            "description": "The job's owner only (403 for another recruiter's job, 404 if missing). Active applications first, newest first; withdrawn ones are included with status \"Withdrawn\". Each has the candidate's userId, name and email, and profileAvailable (true when /api/recruiter/candidates/:userId can show their profile, i.e. it's public)."
+          }
         }
       ]
     },
@@ -1041,6 +1154,243 @@
               "raw": "{\"category\": \"Feature request\", \"rating\": 4, \"message\": \"It would help to export my verified skills as a PDF.\"}"
             },
             "description": "Warning: stores a real feedback entry that admins see on the Feedback page.\n\nAny signed-in role. category must be one of: General feedback, Bug report, Feature request, Assessment experience, Something else. rating is 1-5; message is required (max 5000 characters)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Content (public)",
+      "item": [
+        {
+          "name": "Get Content Page",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/content/privacy-policy",
+            "description": "Public. pageKey is about-us, privacy-policy or terms-of-service (anything else 404). Returns { pageKey, lastUpdated (YYYY-MM-DD), sections: [{ id, heading, body, order }] } in order."
+          }
+        },
+        {
+          "name": "Get Help Center",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/content/help-center",
+            "description": "Public. { categories: [{ id, title, description, glyph, order, faqs: [{ id, question, answer, order }] }] }, both in order."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Content Management (admin)",
+      "item": [
+        {
+          "name": "Publish Content Page (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/content/privacy-policy",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"lastUpdated\": \"2026-01-01\", \"sections\": [{\"heading\": \"1. Information we collect\", \"body\": \"What we collect and why.\"}, {\"heading\": \"2. Contact us\", \"body\": \"Email privacy@credify.example.\"}]}"
+            },
+            "description": "Warning: replaces the live page's whole section list (it's what the public page shows).\n\npageKey is about-us, privacy-policy or terms-of-service. Saved in one transaction: sections are stored in the order sent. lastUpdated is YYYY-MM-DD. Each heading and body is required (heading max 200, body max 20000 characters; up to 100 sections)."
+          }
+        },
+        {
+          "name": "Add Help Category (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/content/help-center/categories",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Billing\", \"description\": \"Invoices, refunds and plans.\", \"glyph\": \"💳\"}"
+            },
+            "description": "Warning: adds a category to the live Help Center.\n\nAdded last. title required (max 100); description max 300; glyph is an optional emoji (max 8). Every Help Center change answers with the full { categories }."
+          }
+        },
+        {
+          "name": "Update Help Category (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/content/help-center/categories/REPLACE_HELP_CATEGORY_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Billing & refunds\"}"
+            },
+            "description": "Warning: changes the live Help Center.\n\nSend any of title, description, glyph."
+          }
+        },
+        {
+          "name": "Move Help Category (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/content/help-center/categories/REPLACE_HELP_CATEGORY_ID/move",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direction\": \"up\"}"
+            },
+            "description": "Swaps it with the category above (up) or below (down). 400 if it's already first/last."
+          }
+        },
+        {
+          "name": "Add Help Question (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/content/help-center/categories/REPLACE_HELP_CATEGORY_ID/faqs",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"How do refunds work?\", \"answer\": \"Refunds are processed within 5 business days.\"}"
+            },
+            "description": "Warning: adds a question to the live Help Center.\n\nAdded last in its category. question max 300, answer max 5000 characters."
+          }
+        },
+        {
+          "name": "Update Help Question (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/content/help-center/faqs/REPLACE_HELP_FAQ_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"answer\": \"Refunds are processed within 3 business days.\"}"
+            },
+            "description": "Warning: changes the live Help Center.\n\nSend question and/or answer."
+          }
+        },
+        {
+          "name": "Move Help Question (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/content/help-center/faqs/REPLACE_HELP_FAQ_ID/move",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"direction\": \"down\"}"
+            },
+            "description": "Moves it within its category. 400 if it's already first/last."
+          }
+        },
+        {
+          "name": "Delete Help Question (admin)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/content/help-center/faqs/REPLACE_HELP_FAQ_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Warning: removes it from the live Help Center."
+          }
+        },
+        {
+          "name": "Delete Help Category (admin)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/content/help-center/categories/REPLACE_HELP_CATEGORY_ID",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Warning: removes the category and all of its questions from the live Help Center."
+          }
+        }
+      ]
+    },
+    {
+      "name": "User Settings",
+      "item": [
+        {
+          "name": "Get My Settings (any role)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/me/settings",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Any signed-in role (swap the token): name, email (read-only), theme and the notification preferences."
+          }
+        },
+        {
+          "name": "Update My Settings (any role)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/users/me/settings",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"theme\": \"light\", \"emailNotifications\": true, \"marketingEmails\": false}"
+            },
+            "description": "Warning: changes the signed-in user's real settings.\n\nSend any of: name, theme (light | dark | system), emailNotifications, pushNotifications, assessmentReminders, marketingEmails (booleans)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List My Notifications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/notifications?limit=20",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Any signed-in role, own notifications only, newest first. limit is optional (default and maximum are set on the server)."
+          }
+        },
+        {
+          "name": "Unread Count",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/notifications/unread-count",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "{ count } of unread notifications (the bell's badge)."
+          }
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/notifications/REPLACE_NOTIFICATION_ID/read",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Own notifications only (404 otherwise)."
+          }
+        },
+        {
+          "name": "Mark All Read",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/notifications/read-all",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Returns { updated } (how many were marked read)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Marketing & Verification (public)",
+      "item": [
+        {
+          "name": "Submit Marketing Form",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/marketing-submissions",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\": \"demo\", \"name\": \"Jane Example\", \"email\": \"jane@example.com\", \"company\": \"Acme Labs\", \"teamSize\": \"11-50\", \"message\": \"We'd like a walkthrough.\"}"
+            },
+            "description": "Warning: stores a real submission that admins see on the Submissions page.\n\nPublic. type is contact | demo | sales | careers. name, email required. contact may send role (candidate | employer); demo and sales need company (demo also takes teamSize); careers needs jobTitle."
+          }
+        },
+        {
+          "name": "Verify Credential",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/verify/REPLACE_VERIFICATION_ID",
+            "description": "Public. Looks up one verified skill by its exact credential ID (a skill verification id). 404 unless it exists and is Verified."
           }
         }
       ]
