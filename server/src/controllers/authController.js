@@ -5,12 +5,19 @@ const jwt = require("jsonwebtoken");
 const { getSettings } = require("../lib/settings");
 const { sendMail, isEmailConfigured } = require("../lib/mailer");
 
+const SIGNUP_ROLES = ["CANDIDATE", "RECRUITER"];
+
 async function register(req, res) {
   try {
     const { email, password, name, role } = req.body;
 
     if (!email || !password || !name || !role) {
       return res.status(400).json({ error: "Email, password, name, and role are required." });
+    }
+    // Public sign-up only creates candidates and recruiters. Admin accounts are
+    // created with the one-time bootstrap script (npm run create-admin).
+    if (!SIGNUP_ROLES.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${SIGNUP_ROLES.join(", ")}.` });
     }
 
     const settings = await getSettings();

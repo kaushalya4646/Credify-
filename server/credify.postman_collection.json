@@ -26,7 +26,7 @@
       "name": "Auth",
       "item": [
         {
-          "name": "Register Admin",
+          "name": "Register Admin (rejected)",
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/api/auth/register",
@@ -34,7 +34,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"admin@test.com\", \"password\": \"test1234\", \"name\": \"Admin Test\", \"role\": \"ADMIN\"}"
-            }
+            },
+            "description": "Expected: 400 \"role must be one of: CANDIDATE, RECRUITER.\" Public sign-up only creates candidates and recruiters, so admin accounts can't be created here. Create the first admin with `npm run create-admin` (reads ADMIN_EMAIL and ADMIN_PASSWORD; does nothing if an admin already exists)."
           }
         },
         {
