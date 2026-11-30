@@ -11,6 +11,7 @@ const {
   updateMyAdminProfile,
 } = require("../controllers/adminController");
 const { getAdminSettings, updateAdminSettings } = require("../controllers/settingsController");
+const { cleanupExpiredData } = require("../controllers/systemController");
 const { listFeedback } = require("../controllers/feedbackController");
 const { listMarketingSubmissions } = require("../controllers/marketingController");
 const content = require("../controllers/contentController");
@@ -24,6 +25,7 @@ router.get("/dashboard", requireAuth, requireRole("ADMIN"), getDashboard);
 router.get("/reports", requireAuth, requireRole("ADMIN"), getReports);
 router.get("/settings", requireAuth, requireRole("ADMIN"), getAdminSettings);
 router.put("/settings", requireAuth, requireRole("ADMIN"), updateAdminSettings);
+router.post("/system/cleanup", requireAuth, requireRole("ADMIN"), cleanupExpiredData);
 router.get("/feedback", requireAuth, requireRole("ADMIN"), listFeedback);
 router.get("/marketing-submissions", requireAuth, requireRole("ADMIN"), listMarketingSubmissions);
 

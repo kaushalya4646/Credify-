@@ -189,6 +189,8 @@ export default function AdminSystemSettingsPage() {
   const [message, setMessage] = useState(null); // { kind: "success" | "error", text }
   const [confirmingPlatform, setConfirmingPlatform] = useState(false);
   const [dangerMessage, setDangerMessage] = useState("");
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState(null); // { kind: "success" | "error", text }
 
   // header dropdown state: 'help' | 'notifications' | 'profile' | null
   const [openMenu, setOpenMenu] = useState(null);
@@ -271,6 +273,19 @@ export default function AdminSystemSettingsPage() {
       setDangerMessage(err.message || "Could not change the platform status.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function cleanUpExpiredData() {
+    setCleaning(true);
+    setCleanupMessage(null);
+    try {
+      const r = await api.post("/api/admin/system/cleanup");
+      setCleanupMessage({ kind: "success", text: describeCleanup(r) });
+    } catch (err) {
+      setCleanupMessage({ kind: "error", text: err.message || "Could not clean up expired data." });
+    } finally {
+      setCleaning(false);
     }
   }
 
@@ -603,16 +618,31 @@ export default function AdminSystemSettingsPage() {
                     >
                       {saved.platformDisabled ? "Enable platform" : "Disable platform"}
                     </button>
-                    {/* Deliberately not implemented: no real data deletion from the UI. */}
-                    <button
-                      onClick={() => setDangerMessage("Resetting system data isn't available.")}
-                      className="px-5 py-2.5 rounded-xl bg-red-600/60 text-white text-sm font-semibold cursor-not-allowed"
-                    >
-                      Reset system data
-                    </button>
                   </div>
                 )}
                 {dangerMessage && <p role="status" className="mt-3 text-sm text-red-800">{dangerMessage}</p>}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl p-6" data-testid="maintenance">
+                <h3 className="font-semibold text-slate-900 mb-4">Maintenance</h3>
+                <button
+                  onClick={cleanUpExpiredData}
+                  disabled={cleaning}
+                  className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {cleaning ? "Cleaning up…" : "Clean up expired data"}
+                </button>
+                <p className="mt-2 text-xs text-slate-500">
+                  Removes expired or already-used password reset codes and two-factor codes. Nothing else is affected.
+                </p>
+                {cleanupMessage && (
+                  <p
+                    role={cleanupMessage.kind === "error" ? "alert" : "status"}
+                    className={`mt-3 text-sm ${cleanupMessage.kind === "error" ? "text-red-700" : "text-slate-700"}`}
+                  >
+                    {cleanupMessage.text}
+                  </p>
+                )}
               </div>
             </>
           )}
@@ -620,6 +650,15 @@ export default function AdminSystemSettingsPage() {
       </div>
     </div>
   );
+}
+
+// { expiredPasswordResetTokens: 4, expiredTwoFactorCodes: 2 } -> "Removed 4 expired password reset
+// tokens and 2 expired two-factor codes." Types with a zero count aren't mentioned.
+function describeCleanup({ expiredPasswordResetTokens: tokens = 0, expiredTwoFactorCodes: codes = 0 }) {
+  const parts = [];
+  if (tokens > 0) parts.push(`${tokens} expired password reset token${tokens === 1 ? "" : "s"}`);
+  if (codes > 0) parts.push(`${codes} expired two-factor code${codes === 1 ? "" : "s"}`);
+  return parts.length ? `Removed ${parts.join(" and ")}.` : "Nothing to clean up right now.";
 }
 
 // "Never" or a number of days/weeks/months/years.
