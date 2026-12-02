@@ -141,7 +141,9 @@ export default function AdminUsersPage() {
   const [viewingUser, setViewingUser] = useState(null);
   const [message, setMessage] = useState(null); // { kind: "success" | "error", text } for row actions
   const [formError, setFormError] = useState(""); // shown inside the open dialog
-  useEffect(() => setFormError(""), [editingUser?.id, deletingUser?.id]);
+  const [addingAdmin, setAddingAdmin] = useState(null); // { name, email } while the "Add admin" dialog is open
+  const [savingAdmin, setSavingAdmin] = useState(false);
+  useEffect(() => setFormError(""), [editingUser?.id, deletingUser?.id, addingAdmin === null]);
 
   const [openMenu, setOpenMenu] = useState(null);
   const menuRef = useRef(null);
@@ -224,6 +226,23 @@ export default function AdminUsersPage() {
       setMessage({ kind: "success", text: `A password reset link has been sent to their email (${user.email}).` });
     } catch (err) {
       setMessage({ kind: "error", text: err.message || "Could not send a password reset link." });
+    }
+  }
+
+  // Invites a new admin: they get an email to set their own password (no password here).
+  async function saveNewAdmin(e) {
+    e.preventDefault();
+    setSavingAdmin(true);
+    setFormError("");
+    try {
+      const created = await api.post("/api/admin/users", { name: addingAdmin.name, email: addingAdmin.email });
+      setAddingAdmin(null);
+      await loadUsers(); // show the real row from the server
+      setMessage({ kind: "success", text: `An account setup email has been sent to ${created.email}.` });
+    } catch (err) {
+      setFormError(err.message || "Could not create the admin account.");
+    } finally {
+      setSavingAdmin(false);
     }
   }
 
@@ -382,9 +401,18 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-6">
-            <h2 className="font-medium text-slate-900 mb-4">
-              Search and filters
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-medium text-slate-900">
+                Search and filters
+              </h2>
+              <button
+                type="button"
+                onClick={() => { setMessage(null); setAddingAdmin({ name: "", email: "" }); }}
+                className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark"
+              >
+                + Add admin
+              </button>
+            </div>
             <div className="flex gap-4 mb-5">
               <input
                 value={searchText}
@@ -685,6 +713,44 @@ export default function AdminUsersPage() {
       )}
 
       {/* Delete confirmation modal */}
+      {/* Add admin modal */}
+      {addingAdmin && (
+        <Modal title="Add admin" onClose={() => !savingAdmin && setAddingAdmin(null)}>
+          <form onSubmit={saveNewAdmin} noValidate className="space-y-4">
+            <p className="text-sm text-slate-600">
+              They'll get an email with a link to set their own password. You won't see or choose it.
+            </p>
+            <div>
+              <label htmlFor="new-admin-name" className="block text-xs font-semibold text-slate-700 mb-1.5">Full name</label>
+              <input
+                id="new-admin-name"
+                value={addingAdmin.name}
+                onChange={(e) => setAddingAdmin((a) => ({ ...a, name: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="new-admin-email" className="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+              <input
+                id="new-admin-email"
+                type="email"
+                value={addingAdmin.email}
+                onChange={(e) => setAddingAdmin((a) => ({ ...a, email: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+              />
+            </div>
+            {formError && <p role="alert" data-testid="form-error" className="text-sm text-red-600">{formError}</p>}
+            <button
+              type="submit"
+              disabled={savingAdmin}
+              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
+            >
+              {savingAdmin ? "Sending setup email…" : "Add admin and send email"}
+            </button>
+          </form>
+        </Modal>
+      )}
+
       {deletingUser && (
         <Modal title="Remove user" onClose={() => setDeletingUser(null)}>
           <p className="text-sm text-slate-600 mb-5">

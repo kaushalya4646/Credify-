@@ -4,6 +4,7 @@ const {
   setUserActiveStatus,
   updateUser,
   resetUserPassword,
+  createAdminUser,
   deleteUser,
   getDashboard,
   getReports,
@@ -41,6 +42,7 @@ router.put("/content/help-center/faqs/:id", ...admin, content.updateFaq);
 router.delete("/content/help-center/faqs/:id", ...admin, content.deleteFaq);
 router.put("/content/:pageKey", ...admin, content.updateContentPage);
 router.get("/users", requireAuth, requireRole("ADMIN"), getAllUsers);
+router.post("/users", requireAuth, requireRole("ADMIN"), createAdminUser);
 router.put("/users/:id/status", requireAuth, requireRole("ADMIN"), setUserActiveStatus);
 router.put("/users/:id", requireAuth, requireRole("ADMIN"), updateUser);
 router.post("/users/:id/reset-password", requireAuth, requireRole("ADMIN"), resetUserPassword);

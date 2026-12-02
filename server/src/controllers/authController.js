@@ -189,6 +189,29 @@ async function findResetToken(token, db = prisma) {
   return { record };
 }
 
+// invite: the welcome email for a new admin (same link/page, set-your-password wording).
+function inviteEmail(name, link, inviterName) {
+  const by = inviterName ? `${inviterName} has added you` : "You've been added";
+  const text = [
+    `Hi ${name},`,
+    "",
+    `${by} as an administrator on Credify.`,
+    "Set your password to get started (the link works for 1 hour and only once):",
+    link,
+    "",
+    "If the link has expired, use \"Forgot password\" on the login page with this email address.",
+    "If you weren't expecting this, you can ignore this email.",
+  ].join("\n");
+  const html = `
+    <p>Hi ${escapeHtml(name)},</p>
+    <p>${escapeHtml(by)} as an administrator on Credify. Set your password to get started.</p>
+    <p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#2563EB;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Set your password</a></p>
+    <p style="color:#64748b;font-size:13px">This link works for 1 hour and can only be used once. If it has expired, use "Forgot password" on the login page with this email address.<br>
+    If the button doesn't work, copy this into your browser:<br>${link}</p>
+    <p style="color:#64748b;font-size:13px">If you weren't expecting this, you can ignore this email.</p>`;
+  return { text, html };
+}
+
 function resetEmail(name, link, { byAdmin = false } = {}) {
   const intro = byAdmin
     ? "A Credify administrator started a password reset for your account."
@@ -217,8 +240,9 @@ function escapeHtml(s) {
 }
 
 // Creates a fresh reset token for the user (retiring any earlier unused ones) and
-// returns the email to send. Shared by "Forgot password" and the admin's reset action.
-async function createPasswordReset(user, { byAdmin = false } = {}) {
+// returns the email to send. Shared by "Forgot password", the admin's reset action
+// and new-admin invites (invite: true -> welcome email, same link and page).
+async function createPasswordReset(user, { byAdmin = false, invite = false, inviterName = null } = {}) {
   const token = crypto.randomBytes(32).toString("hex");
   await prisma.$transaction([
     // Only the newest link works: earlier unused ones are retired.
@@ -229,6 +253,9 @@ async function createPasswordReset(user, { byAdmin = false } = {}) {
   ]);
   const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "");
   const link = `${clientUrl}/reset-password?token=${token}`;
+  if (invite) {
+    return { to: user.email, subject: "You've been added as an admin on Credify — set your password to get started", ...inviteEmail(user.name, link, inviterName) };
+  }
   return { to: user.email, subject: "Reset your Credify password", ...resetEmail(user.name, link, { byAdmin }) };
 }
 

@@ -1,4 +1,6 @@
 const prisma = require("../lib/prisma");
+const crypto = require("crypto");
+const bcrypt = require("bcrypt");
 const { sendMail } = require("../lib/mailer");
 const { createPasswordReset } = require("./authController");
 
@@ -98,6 +100,47 @@ async function updateUser(req, res) {
     }
     console.error(err);
     res.status(500).json({ error: "Could not update user." });
+  }
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// POST /api/admin/users { name, email } — invites a new admin. The account gets a
+// random password that nobody ever sees (it isn't kept, logged or returned); the new
+// admin sets their own through the emailed link (the "Forgot password" token flow).
+async function createAdminUser(req, res) {
+  try {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+    if (!name) return res.status(400).json({ error: "Enter the new admin's name." });
+    if (name.length > 100) return res.status(400).json({ error: "Name can be at most 100 characters." });
+    if (!email) return res.status(400).json({ error: "Enter the new admin's email." });
+    if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
+
+    const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+    if (existing) return res.status(409).json({ error: "An account with this email already exists." });
+
+    const admin = await prisma.user.create({
+      data: { name, email, role: "ADMIN", passwordHash: await bcrypt.hash(crypto.randomBytes(48).toString("base64url"), 10) },
+      select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    });
+
+    try {
+      const inviter = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { name: true } });
+      await sendMail(await createPasswordReset(admin, { invite: true, inviterName: inviter?.name }));
+    } catch (err) {
+      // Without the email nobody could ever sign in to it, so don't leave it behind.
+      console.error(`Setup email for new admin ${admin.id} failed:`, err.message);
+      await prisma.passwordResetToken.deleteMany({ where: { userId: admin.id } });
+      await prisma.user.delete({ where: { id: admin.id } });
+      return res.status(502).json({ error: "The account setup email couldn't be sent, so the account wasn't created. Please try again." });
+    }
+
+    res.status(201).json({ ...admin, message: `An account setup email has been sent to ${admin.email}.` });
+  } catch (err) {
+    if (err.code === "P2002") return res.status(409).json({ error: "An account with this email already exists." }); // created at the same moment
+    console.error(err);
+    res.status(500).json({ error: "Could not create the admin account." });
   }
 }
 
@@ -460,6 +503,7 @@ module.exports = {
   setUserActiveStatus,
   updateUser,
   resetUserPassword,
+  createAdminUser,
   deleteUser,
   getDashboard,
   getReports,

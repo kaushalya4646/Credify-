@@ -862,6 +862,20 @@
           }
         },
         {
+          "name": "Add Admin (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/users",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"New Admin\", \"email\": \"new.admin@example.com\"}"
+            },
+            "description": "Warning: creates a real admin account and emails them.\n\nAdmins only. Takes { name, email } (no password). Creates an ADMIN account with a random password nobody ever sees, then emails a \"set your password\" link (the same token and page as Forgot password; valid 1 hour, single use). 201 with the new user (no password data). 400 for a missing name or bad email; 409 if the email is already in use; 502 if the email couldn't be sent (the account is then not created)."
+          }
+        },
+        {
           "name": "Reset User Password (admin)",
           "request": {
             "method": "POST",
