@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
+import SampleProfileCard from '../components/SampleProfileCard'
 import { api } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
@@ -16,11 +17,6 @@ const profileTypes = [
 ]
 
 // Sample data for the preview card on the left. Change it here.
-const previewSkills = [
-  { name: 'Java', score: 80 },
-  { name: 'Spring Boot', score: 90 },
-  { name: 'SQL', score: 75 },
-]
 
 export default function RegisterPage() {
   const [params] = useSearchParams()
@@ -111,45 +107,7 @@ export default function RegisterPage() {
             assessments that recruiters can trust.
           </p>
 
-          <div className="mt-12 rounded-xl border border-gray-200 bg-white px-8 py-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF] text-base font-semibold text-primary">
-                CS
-              </div>
-              <div className="min-w-0">
-                <p className="text-base font-semibold text-gray-900">Chethina Sri</p>
-                <p className="text-xs text-gray-500">Backend Developer</p>
-              </div>
-              <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] py-1 pl-2 pr-3 text-[11px] font-semibold text-green-700">
-                <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0" aria-hidden="true">
-                  <circle cx="6" cy="6" r="6" fill="#15803D" />
-                  <path d="M3.2 6l2 2 3.4-3.6" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Verified Profile
-              </span>
-            </div>
-
-            <ul className="mt-5 space-y-[18px] border-t border-gray-200 pt-6">
-              {previewSkills.map((s) => (
-                <li key={s.name}>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold text-gray-900">{s.name}</span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] py-0.5 pl-1.5 pr-2.5 text-[11px] font-semibold text-green-700">
-                      <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0" aria-hidden="true">
-                        <circle cx="6" cy="6" r="6" fill="#15803D" />
-                        <path d="M3.2 6l2 2 3.4-3.6" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      Verified
-                    </span>
-                    <span className="ml-auto text-[13px] font-semibold text-gray-900">{s.score}%</span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 rounded-full bg-gray-200">
-                    <div className="h-1.5 rounded-full bg-primary" style={{ width: `${s.score}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <SampleProfileCard />
         </div>
       </aside>
 
