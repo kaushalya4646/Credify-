@@ -268,7 +268,7 @@ export default function AdminSystemSettingsPage() {
       const s = await api.put("/api/admin/settings", { platformDisabled: disabled });
       setSaved(s);
       setConfirmingPlatform(false);
-      setDangerMessage(disabled ? "Platform disabled. Only admins can sign in." : "Platform enabled again.");
+      setDangerMessage(disabled ? "Maintenance mode is on. Only admins can sign in." : "Maintenance mode is off. Everyone can sign in again.");
     } catch (err) {
       setDangerMessage(err.message || "Could not change the platform status.");
     } finally {
@@ -594,8 +594,8 @@ export default function AdminSystemSettingsPage() {
                   <div className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
                     <p className="text-sm text-red-800">
                       {saved.platformDisabled
-                        ? "Enable the platform? Candidates and recruiters will be able to sign in again."
-                        : "Disable the platform? All candidates and recruiters will be signed out immediately and can't sign in until it's enabled again. Admins are not affected."}
+                        ? "Turn off maintenance mode? Candidates and recruiters will be able to sign in again."
+                        : "Put the platform into maintenance mode? All candidates and recruiters will be signed out immediately and can't sign in until maintenance mode is turned off. Admins are not affected."}
                     </p>
                     <div className="flex gap-3">
                       <button
@@ -603,7 +603,7 @@ export default function AdminSystemSettingsPage() {
                         disabled={saving}
                         className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold disabled:opacity-60"
                       >
-                        {saved.platformDisabled ? "Yes, enable platform" : "Yes, disable platform"}
+                        {saved.platformDisabled ? "Yes, turn off maintenance mode" : "Yes, start maintenance mode"}
                       </button>
                       <button onClick={() => setConfirmingPlatform(false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700">
                         Cancel
@@ -616,7 +616,7 @@ export default function AdminSystemSettingsPage() {
                       onClick={() => { setDangerMessage(""); setConfirmingPlatform(true); }}
                       className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold"
                     >
-                      {saved.platformDisabled ? "Enable platform" : "Disable platform"}
+                      {saved.platformDisabled ? "Turn off maintenance mode" : "Disable platform for maintenance"}
                     </button>
                   </div>
                 )}
