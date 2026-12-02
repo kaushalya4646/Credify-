@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useDismissRowMenu } from "../utils/rowMenu";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -162,6 +163,7 @@ export default function AdminAssessmentsPage() {
   const [statusFilter, setStatusFilter] = useState("Status");
   const [typeFilter, setTypeFilter] = useState("Assessment type");
   const [openMenuId, setOpenMenuId] = useState(null);
+  useDismissRowMenu(openMenuId !== null, setOpenMenuId);
 
   const [creating, setCreating] = useState(null); // create form | null
   const [editing, setEditing] = useState(null); // { id, data } | null
@@ -681,6 +683,7 @@ export default function AdminAssessmentsPage() {
                       <td className="relative">
                         <div className="flex gap-2 text-slate-400">
                           <button
+                            data-row-menu
                             onClick={() => toggleMenu(a.id)}
                             className="hover:text-slate-600"
                             aria-label={`More actions for ${a.title}`}
@@ -707,7 +710,7 @@ export default function AdminAssessmentsPage() {
                         </div>
 
                         {openMenuId === a.id && (
-                          <div className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
+                          <div data-row-menu className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
                             <button
                               onClick={() => viewDetails(a)}
                               className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"

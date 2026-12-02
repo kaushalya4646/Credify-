@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useDismissRowMenu } from "../utils/rowMenu";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -136,6 +137,7 @@ export default function AdminUsersPage() {
   const [accountStatus, setAccountStatus] = useState("Account status");
   const [registrationDate, setRegistrationDate] = useState("Registration date");
   const [openMenuIndex, setOpenMenuIndex] = useState(null);
+  useDismissRowMenu(openMenuIndex !== null, setOpenMenuIndex);
   const [editingUser, setEditingUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(null);
   const [viewingUser, setViewingUser] = useState(null);
@@ -507,6 +509,7 @@ export default function AdminUsersPage() {
                         <td className="relative">
                           <div className="flex gap-2 text-slate-400">
                             <button
+                              data-row-menu
                               onClick={() => toggleRowMenu(i)}
                               className="hover:text-slate-600"
                             >
@@ -531,7 +534,7 @@ export default function AdminUsersPage() {
                           </div>
 
                           {openMenuIndex === i && (
-                            <div className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
+                            <div data-row-menu className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
                               <button
                                 onClick={() => viewDetails(u)}
                                 className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"

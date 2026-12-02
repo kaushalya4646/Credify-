@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useDismissRowMenu } from "../utils/rowMenu";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -182,6 +183,7 @@ export default function AdminSkillsPage() {
   const [moveWarning, setMoveWarning] = useState(null);
 
   const [openMenuKey, setOpenMenuKey] = useState(null);
+  useDismissRowMenu(openMenuKey !== null, setOpenMenuKey);
   const [deletingRow, setDeletingRow] = useState(null);
   const [viewingRow, setViewingRow] = useState(null);
 
@@ -718,6 +720,7 @@ export default function AdminSkillsPage() {
                       <td className="relative">
                         <div className="flex gap-2 text-slate-400">
                           <button
+                            data-row-menu
                             onClick={() => toggleMenu(r.key)}
                             className="hover:text-slate-600"
                             aria-label={`More actions for ${r.label}`}
@@ -748,7 +751,7 @@ export default function AdminSkillsPage() {
                         </div>
 
                         {openMenuKey === r.key && (
-                          <div className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
+                          <div data-row-menu className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
                             <button
                               onClick={() => viewDetails(r)}
                               className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"

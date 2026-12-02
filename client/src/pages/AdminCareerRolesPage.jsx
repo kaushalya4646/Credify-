@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
+import { useDismissRowMenu } from "../utils/rowMenu";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
@@ -129,6 +130,7 @@ export default function AdminCareerRolesPage() {
   const [roleForm, setRoleForm] = useState(emptyRoleForm());
 
   const [openMenuIndex, setOpenMenuIndex] = useState(null);
+  useDismissRowMenu(openMenuIndex !== null, setOpenMenuIndex);
   const [editingRole, setEditingRole] = useState(null); // { id, name, category, status, skillsText }
   const [deletingRole, setDeletingRole] = useState(null); // { id, name }
   const [viewingRole, setViewingRole] = useState(null);
@@ -517,6 +519,7 @@ export default function AdminCareerRolesPage() {
                         <td className="relative">
                           <div className="flex gap-2 text-slate-400">
                             <button
+                              data-row-menu
                               onClick={() => toggleMenu(i)}
                               className="hover:text-slate-600"
                             >
@@ -539,7 +542,7 @@ export default function AdminCareerRolesPage() {
                           </div>
 
                           {openMenuIndex === i && (
-                            <div className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
+                            <div data-row-menu className="absolute right-0 top-8 z-10 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1">
                               <button
                                 onClick={() => viewDetails(r)}
                                 className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
