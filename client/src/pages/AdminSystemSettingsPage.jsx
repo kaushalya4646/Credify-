@@ -624,7 +624,7 @@ export default function AdminSystemSettingsPage() {
               </div>
 
               <div className="bg-white border border-slate-200 rounded-2xl p-6" data-testid="maintenance">
-                <h3 className="font-semibold text-slate-900 mb-4">Maintenance</h3>
+                <h3 className="font-semibold text-slate-900 mb-4">Data cleanup</h3>
                 <button
                   onClick={cleanUpExpiredData}
                   disabled={cleaning}
