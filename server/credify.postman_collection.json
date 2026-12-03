@@ -159,7 +159,35 @@
               "mode": "raw",
               "raw": "{\"currentPassword\": \"test1234\", \"newPassword\": \"newpass1234\"}"
             },
-            "description": "Warning: this really changes the password; the old one stops working. Change it back to test1234 to keep the login requests working.\n\nWorks for any signed-in role (swap the token). The new password must be at least 8 characters; a wrong current password returns 401."
+            "description": "Step 1 of 2. Nothing changes yet: checks the current password (401 if wrong, nothing is emailed) and the new one (at least 8 characters), then emails a 6-digit code to the account's email and returns { requiresCode, pendingToken, email (masked), expiresAt }. Confirm with \"Confirm Password Change\" within 5 minutes. Any signed-in role (swap the token). 502 if the code couldn't be emailed."
+          }
+        },
+        {
+          "name": "Confirm Password Change",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/change-password/verify",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pendingToken\": \"REPLACE_PENDING_PASSWORD_TOKEN\", \"code\": \"123456\"}"
+            },
+            "description": "Warning: on success this really changes the password.\n\nStep 2 of 2, same signed-in user as step 1. pendingToken comes from \"Change Password\", code from the email. 200 { message } once the new password is saved. 400 for a wrong code (\"That code is incorrect. N attempts left.\"; 5 wrong guesses retire it), an expired one, one that was already used, or a pending change that expired or belongs to someone else (code PASSWORD_CHANGE_EXPIRED)."
+          }
+        },
+        {
+          "name": "Resend Password Change Code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/change-password/resend",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pendingToken\": \"REPLACE_PENDING_PASSWORD_TOKEN\"}"
+            },
+            "description": "Warning: emails a new code; the previous one stops working.\n\nSame signed-in user. Resets the 5-minute expiry. 429 if asked again within 30 seconds; 400 if the pending change expired."
           }
         },
         {

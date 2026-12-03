@@ -62,6 +62,7 @@ function failRequest(data, token, status) {
   }
   const error = new Error(message);
   error.status = status;
+  error.code = data?.code;
   throw error;
 }
 

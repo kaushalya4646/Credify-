@@ -4,6 +4,8 @@ const {
   login,
   me,
   changePassword,
+  verifyPasswordChange,
+  resendPasswordChange,
   forgotPassword,
   checkResetToken,
   resetPassword,
@@ -19,6 +21,8 @@ router.post("/register", register);
 router.post("/login", login);
 router.get("/me", requireAuth, me);
 router.post("/change-password", requireAuth, changePassword);
+router.post("/change-password/verify", requireAuth, verifyPasswordChange);
+router.post("/change-password/resend", requireAuth, resendPasswordChange);
 // No sign-in needed: these are for people who can't sign in.
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password/check", checkResetToken);

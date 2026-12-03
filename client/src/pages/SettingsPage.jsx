@@ -2,10 +2,10 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import { useAuth } from "../context/AuthContext";
 import TwoFactorToggle from "../components/TwoFactorToggle";
 
-const MIN_PASSWORD_LENGTH = 8;
 const NOTIFICATION_SETTINGS = [
   ["emailNotifications", "Email notifications", "Updates about your account sent to your email."],
   ["pushNotifications", "Push notifications", "Browser or app notifications for important updates."],
@@ -13,7 +13,6 @@ const NOTIFICATION_SETTINGS = [
   ["marketingEmails", "Marketing emails", "News, tips and product updates from Credify."],
 ];
 const THEME_HINTS = { light: "Always light", dark: "Always dark", system: "Follows your device" };
-const emptyPasswords = { current: "", next: "", confirm: "" };
 
 function Toggle({ on, onToggle, label }) {
   return (
@@ -38,7 +37,6 @@ export default function SettingsPage() {
 
   const [form, setForm] = useState(null); // { name, email, theme, ...notification flags }
   const [loadError, setLoadError] = useState("");
-  const [passwords, setPasswords] = useState(emptyPasswords);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
@@ -56,27 +54,11 @@ export default function SettingsPage() {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  function updatePassword(field, value) {
-    setError("");
-    setSavedMessage("");
-    setPasswords((p) => ({ ...p, [field]: value }));
-  }
-
   async function handleSave(e) {
     e.preventDefault();
     setError("");
     setSavedMessage("");
     if (!form.name.trim()) return setError("Full name can't be empty.");
-
-    // The password is only changed if any password field was filled in.
-    const changingPassword = Boolean(passwords.current || passwords.next || passwords.confirm);
-    if (changingPassword) {
-      if (!passwords.current) return setError("Enter your current password to change it.");
-      if (passwords.next.length < MIN_PASSWORD_LENGTH) {
-        return setError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-      }
-      if (passwords.next !== passwords.confirm) return setError("The new passwords don't match.");
-    }
 
     setSaving(true);
     try {
@@ -93,21 +75,8 @@ export default function SettingsPage() {
       return setError(err.message || "Could not save your settings.");
     }
 
-    if (changingPassword) {
-      try {
-        await api.post("/api/auth/change-password", {
-          currentPassword: passwords.current,
-          newPassword: passwords.next,
-        });
-        setPasswords(emptyPasswords);
-      } catch (err) {
-        setSaving(false);
-        return setError(`Your settings were saved, but your password wasn't changed: ${err.message || "something went wrong."}`);
-      }
-    }
-
     setSaving(false);
-    setSavedMessage(changingPassword ? "Settings saved and password changed." : "Settings saved.");
+    setSavedMessage("Settings saved.");
   }
 
   const inputClass = "w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm";
@@ -178,26 +147,6 @@ export default function SettingsPage() {
                   <p className="mt-1 text-xs text-slate-500">This is your sign-in email and can't be changed here.</p>
                 </div>
 
-                <div className="border-t border-slate-100 pt-4 space-y-4">
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-900">Change password</h4>
-                    <p className="text-xs text-slate-500">Leave these empty to keep your current password.</p>
-                  </div>
-                  <div>
-                    <label htmlFor="settings-current" className="block text-xs font-semibold text-slate-700 mb-1.5">Current password</label>
-                    <input id="settings-current" type="password" autoComplete="current-password" value={passwords.current} onChange={(e) => updatePassword("current", e.target.value)} className={inputClass} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="settings-next" className="block text-xs font-semibold text-slate-700 mb-1.5">New password</label>
-                      <input id="settings-next" type="password" autoComplete="new-password" value={passwords.next} onChange={(e) => updatePassword("next", e.target.value)} className={inputClass} />
-                    </div>
-                    <div>
-                      <label htmlFor="settings-confirm" className="block text-xs font-semibold text-slate-700 mb-1.5">Confirm new password</label>
-                      <input id="settings-confirm" type="password" autoComplete="new-password" value={passwords.confirm} onChange={(e) => updatePassword("confirm", e.target.value)} className={inputClass} />
-                    </div>
-                  </div>
-                </div>
               </div>
 
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
@@ -262,6 +211,21 @@ export default function SettingsPage() {
                 </button>
               </div>
             </form>
+
+            <div className="mt-6 bg-white rounded-2xl border border-slate-200 p-6 space-y-4" data-testid="settings-password">
+              <div>
+                <h3 className="font-medium text-slate-900">Change password</h3>
+                <p className="text-xs text-slate-500">Changed on its own, separately from Save changes.</p>
+              </div>
+              <ChangePasswordFlow
+                idPrefix="settings-pw"
+                onChanged={(message) => {
+                  setError("");
+                  setSavedMessage(message);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            </div>
           </>
         )}
       </main>

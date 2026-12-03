@@ -5,6 +5,7 @@ import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
+import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import TwoFactorToggle from "../components/TwoFactorToggle";
 
 const navItems = [
@@ -92,7 +93,6 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-const MIN_PASSWORD_LENGTH = 8;
 const ROLE_LABELS = { ADMIN: "Admin", RECRUITER: "Recruiter", CANDIDATE: "Candidate" };
 
 function initials(name) {
@@ -119,9 +119,6 @@ export default function AdminProfilePage() {
 
 
   const [changingPassword, setChangingPassword] = useState(false);
-  const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
-  const [passwordError, setPasswordError] = useState("");
-  const [savingPassword, setSavingPassword] = useState(false);
 
   const [savedMessage, setSavedMessage] = useState("");
 
@@ -181,34 +178,9 @@ export default function AdminProfilePage() {
     }
   }
 
-  // ---- Change password (same checks as the candidate and recruiter profiles) ----
+  // ---- Change password (emailed code confirms it; see ChangePasswordFlow) ----
   function openChangePassword() {
-    setPasswordForm({ current: "", next: "", confirm: "" });
-    setPasswordError("");
     setChangingPassword(true);
-  }
-
-  async function savePassword(e) {
-    e.preventDefault();
-    setPasswordError("");
-    if (!passwordForm.current) return setPasswordError("Enter your current password.");
-    if (passwordForm.next.length < MIN_PASSWORD_LENGTH) {
-      return setPasswordError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    }
-    if (passwordForm.next !== passwordForm.confirm) return setPasswordError("The new passwords don't match.");
-    setSavingPassword(true);
-    try {
-      await api.post("/api/auth/change-password", {
-        currentPassword: passwordForm.current,
-        newPassword: passwordForm.next,
-      });
-      setChangingPassword(false);
-      flashSaved("Your password has been changed.");
-    } catch (err) {
-      setPasswordError(err.message || "Could not change your password.");
-    } finally {
-      setSavingPassword(false);
-    }
   }
 
   const displayName = profile?.name || "";
@@ -463,43 +435,14 @@ export default function AdminProfilePage() {
           title="Change password"
           onClose={() => setChangingPassword(false)}
         >
-          <form onSubmit={savePassword} noValidate className="space-y-4">
-            {passwordError && (
-              <p role="alert" className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2">
-                {passwordError}
-              </p>
-            )}
-            {[
-              ["current", "Current password", "current-password"],
-              ["next", "New password", "new-password"],
-              ["confirm", "Confirm new password", "new-password"],
-            ].map(([field, label, autoComplete]) => (
-              <div key={field}>
-                <label htmlFor={`pw-${field}`} className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {label}
-                </label>
-                <input
-                  id={`pw-${field}`}
-                  type="password"
-                  autoComplete={autoComplete}
-                  value={passwordForm[field]}
-                  onChange={(e) => {
-                    setPasswordError("");
-                    setPasswordForm((prev) => ({ ...prev, [field]: e.target.value }));
-                  }}
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                />
-              </div>
-            ))}
-            <p className="text-xs text-slate-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
-            <button
-              type="submit"
-              disabled={savingPassword}
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
-            >
-              {savingPassword ? "Updating…" : "Update password"}
-            </button>
-          </form>
+          <ChangePasswordFlow
+            idPrefix="admin-pw"
+            submitLabel="Update password"
+            onChanged={(message) => {
+              setChangingPassword(false);
+              flashSaved(message);
+            }}
+          />
         </Modal>
       )}
     </div>

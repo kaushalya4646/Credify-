@@ -4,6 +4,7 @@ import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api, LOGIN_NOTICE_KEY } from "../api/client";
+import ChangePasswordFlow from "../components/ChangePasswordFlow";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -14,14 +15,9 @@ const navItems = [
   { label: "My Profile", to: "/candidate/profile" },
 ];
 
-const MIN_PASSWORD_LENGTH = 8;
 
 function emptyAbout() {
   return { bio: "", careerInterests: "", education: "", technicalSkills: "", links: "" };
-}
-
-function emptyPasswordForm() {
-  return { currentPassword: "", newPassword: "", confirmPassword: "" };
 }
 
 // Comma- (or newline-) separated text -> trimmed, non-empty, unique items.
@@ -157,7 +153,7 @@ export default function CandidateProfilePage() {
   const [newCertification, setNewCertification] = useState("");
   const [editingCertification, setEditingCertification] = useState(null); // { id, name }
   const [visibilityDraft, setVisibilityDraft] = useState("public");
-  const [passwordForm, setPasswordForm] = useState(emptyPasswordForm());
+  const [pageNotice, setPageNotice] = useState(""); // e.g. after a password change (the modal closes)
 
   async function loadProfile() {
     try {
@@ -205,7 +201,6 @@ export default function CandidateProfilePage() {
       setEditingCertification(null);
     }
     if (name === "privacy") setVisibilityDraft(me.visibility);
-    if (name === "password") setPasswordForm(emptyPasswordForm());
     setOpenModal(name);
   }
 
@@ -350,29 +345,6 @@ export default function CandidateProfilePage() {
       setExportError(err.message || "Could not download your data.");
     } finally {
       setExporting(false);
-    }
-  }
-
-  // ---- Password ----
-  async function changePassword(e) {
-    e.preventDefault();
-    const { currentPassword, newPassword, confirmPassword } = passwordForm;
-    setModalSuccess("");
-    if (!currentPassword) return setModalError("Enter your current password.");
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return setModalError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    }
-    if (newPassword !== confirmPassword) return setModalError("The new passwords don't match.");
-    setSaving(true);
-    setModalError("");
-    try {
-      await api.post("/api/auth/change-password", { currentPassword, newPassword });
-      setPasswordForm(emptyPasswordForm());
-      setModalSuccess("Your password has been changed.");
-    } catch (err) {
-      setModalError(err.message || "Could not change your password.");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -556,6 +528,12 @@ export default function CandidateProfilePage() {
         </header>
 
         <main className="flex-1 space-y-6 px-6 py-8 lg:px-10">
+          {pageNotice && (
+            <div role="status" data-testid="page-notice" className="flex items-start justify-between gap-3 rounded-lg bg-green-50 border border-green-200 px-4 py-2 text-sm text-green-800">
+              <span>{pageNotice}</span>
+              <button type="button" aria-label="Dismiss" onClick={() => setPageNotice("")} className="opacity-60 hover:opacity-100">✕</button>
+            </div>
+          )}
           {loading && (
             <p className="py-10 text-center text-sm text-gray-500">Loading your profile…</p>
           )}
@@ -1218,38 +1196,13 @@ export default function CandidateProfilePage() {
 
       {openModal === "password" && (
         <Modal title="Password & security" onClose={() => setOpenModal(null)}>
-          <form onSubmit={changePassword} className="space-y-4">
-            {[
-              ["currentPassword", "Current password", "current-password"],
-              ["newPassword", "New password", "new-password"],
-              ["confirmPassword", "Confirm new password", "new-password"],
-            ].map(([field, label, autoComplete]) => (
-              <div key={field}>
-                <label htmlFor={field} className="block text-xs font-semibold text-gray-700 mb-1.5">{label}</label>
-                <input
-                  id={field}
-                  type="password"
-                  autoComplete={autoComplete}
-                  value={passwordForm[field]}
-                  onChange={(e) => {
-                    setModalError("");
-                    setModalSuccess("");
-                    setPasswordForm((f) => ({ ...f, [field]: e.target.value }));
-                  }}
-                  className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm"
-                />
-              </div>
-            ))}
-            <p className="text-xs text-gray-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
-            <Notice error={modalError} success={modalSuccess} />
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
-            >
-              {saving ? "Changing…" : "Change password"}
-            </button>
-          </form>
+          <ChangePasswordFlow
+            idPrefix="cand-pw"
+            onChanged={(message) => {
+              setOpenModal(null);
+              setPageNotice(message);
+            }}
+          />
         </Modal>
       )}
     </div>

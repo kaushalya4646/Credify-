@@ -5,6 +5,7 @@ import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
+import ChangePasswordFlow from "../components/ChangePasswordFlow";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -88,11 +89,6 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-const MIN_PASSWORD_LENGTH = 8;
-
-function emptyPasswordForm() {
-  return { currentPassword: "", newPassword: "", confirmPassword: "" };
-}
 
 // Which profile fields each edit modal covers.
 const MODAL_FIELDS = {
@@ -165,10 +161,7 @@ export default function RecruiterProfilePage() {
   const [form, setForm] = useState({});
   const [modalError, setModalError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [passwordForm, setPasswordForm] = useState(emptyPasswordForm());
-  const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     api
@@ -225,29 +218,6 @@ export default function RecruiterProfilePage() {
       setModalError(err.message || "Could not save your changes.");
     } finally {
       setSaving(false);
-    }
-  }
-
-  // Same checks as the candidate profile's password form.
-  async function changePassword(e) {
-    e.preventDefault();
-    setPasswordError("");
-    setPasswordSuccess("");
-    const { currentPassword, newPassword, confirmPassword } = passwordForm;
-    if (!currentPassword) return setPasswordError("Enter your current password.");
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return setPasswordError(`Your new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    }
-    if (newPassword !== confirmPassword) return setPasswordError("The new passwords don't match.");
-    setChangingPassword(true);
-    try {
-      await api.post("/api/auth/change-password", { currentPassword, newPassword });
-      setPasswordForm(emptyPasswordForm());
-      setPasswordSuccess("Your password has been changed.");
-    } catch (err) {
-      setPasswordError(err.message || "Could not change your password.");
-    } finally {
-      setChangingPassword(false);
     }
   }
 
@@ -498,43 +468,10 @@ export default function RecruiterProfilePage() {
               <section aria-label="Password and security" className="bg-white rounded-2xl border border-slate-200 p-6">
                 <h3 className="font-medium text-slate-900">Password &amp; security</h3>
                 <p className="text-sm text-slate-500 mb-5">Change the password you use to sign in.</p>
-                <form onSubmit={changePassword} className="grid grid-cols-3 gap-4 items-end">
-                  {[
-                    ["currentPassword", "Current password", "current-password"],
-                    ["newPassword", "New password", "new-password"],
-                    ["confirmPassword", "Confirm new password", "new-password"],
-                  ].map(([field, label, autoComplete]) => (
-                    <div key={field}>
-                      <label htmlFor={field} className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        {label}
-                      </label>
-                      <input
-                        id={field}
-                        type="password"
-                        autoComplete={autoComplete}
-                        value={passwordForm[field]}
-                        onChange={(e) => {
-                          setPasswordError("");
-                          setPasswordSuccess("");
-                          setPasswordForm((f) => ({ ...f, [field]: e.target.value }));
-                        }}
-                        className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
-                      />
-                    </div>
-                  ))}
-                  <div className="col-span-3 flex items-center gap-4">
-                    <button
-                      type="submit"
-                      disabled={changingPassword}
-                      className="px-6 min-h-11 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-60"
-                    >
-                      {changingPassword ? "Changing…" : "Change password"}
-                    </button>
-                    <p className="text-xs text-slate-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
-                    {passwordError && <p role="alert" className="text-sm text-red-600">{passwordError}</p>}
-                    {passwordSuccess && <p role="status" className="text-sm text-green-700">{passwordSuccess}</p>}
-                  </div>
-                </form>
+                <div onInput={() => setPasswordSuccess("")}>
+                  <ChangePasswordFlow layout="row" idPrefix="rec-pw" onChanged={setPasswordSuccess} />
+                </div>
+                {passwordSuccess && <p role="status" data-testid="page-notice" className="mt-4 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm text-green-800">{passwordSuccess}</p>}
               </section>
             </>
           )}

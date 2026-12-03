@@ -132,38 +132,6 @@ async function me(req, res) {
 
 const MIN_PASSWORD_LENGTH = 8;
 
-// POST /api/auth/change-password, for any logged-in user.
-async function changePassword(req, res) {
-  try {
-    const { currentPassword, newPassword } = req.body || {};
-
-    if (typeof currentPassword !== "string" || !currentPassword) {
-      return res.status(400).json({ error: "Current password is required." });
-    }
-    if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD_LENGTH) {
-      return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
-    }
-
-    const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
-    if (!user) {
-      return res.status(404).json({ error: "User not found." });
-    }
-
-    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!matches) {
-      return res.status(401).json({ error: "Current password is incorrect." });
-    }
-
-    const passwordHash = await bcrypt.hash(newPassword, 10);
-    await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
-
-    res.json({ message: "Password changed." });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Could not change password." });
-  }
-}
-
 // ---- Forgot / reset password ----
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -502,6 +470,217 @@ async function resendTwoFactor(req, res) {
   }
 }
 
+// ---- Change password, confirmed by an emailed 6-digit code ----
+// Step 1 (POST /change-password) checks the current password, emails a code and returns a
+// short-lived pending token. Step 2 (POST /change-password/verify) checks the code and only
+// then writes the new password. The new password's hash travels inside the pending token,
+// encrypted (a signed JWT alone is readable by whoever holds it), so the plaintext is sent
+// once and nothing about the new password is stored until the code is confirmed.
+
+const PASSWORD_CHANGE_CODE_TTL_MS = 5 * 60 * 1000;
+const PENDING_PASSWORD_CHANGE_TTL = "15m";
+const PASSWORD_CHANGE_EXPIRED = {
+  error: "This password change has expired. Please enter your passwords again.",
+  code: "PASSWORD_CHANGE_EXPIRED",
+};
+
+function passwordChangeKey() {
+  return crypto.createHash("sha256").update(`${process.env.JWT_SECRET}|pending-password-change`).digest();
+}
+// AES-256-GCM: "iv.tag.ciphertext" (base64url).
+function sealNewPasswordHash(hash) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", passwordChangeKey(), iv);
+  const data = Buffer.concat([cipher.update(hash, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), data].map((b) => b.toString("base64url")).join(".");
+}
+function openNewPasswordHash(sealed) {
+  const [iv, tag, data] = String(sealed || "").split(".").map((p) => Buffer.from(p, "base64url"));
+  const decipher = crypto.createDecipheriv("aes-256-gcm", passwordChangeKey(), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+}
+
+function pendingPasswordChangeToken(userId, newPasswordHash) {
+  return jwt.sign(
+    { userId, purpose: "pending-password-change", nph: sealNewPasswordHash(newPasswordHash) },
+    process.env.JWT_SECRET,
+    { expiresIn: PENDING_PASSWORD_CHANGE_TTL },
+  );
+}
+// { newPasswordHash } from a valid pending token for this user, or null.
+function readPendingPasswordChange(token, userId) {
+  try {
+    const decoded = jwt.verify(String(token || ""), process.env.JWT_SECRET);
+    if (decoded.purpose !== "pending-password-change" || decoded.userId !== userId) return null;
+    return { newPasswordHash: openNewPasswordHash(decoded.nph) };
+  } catch {
+    return null;
+  }
+}
+
+// Retires any open codes, stores a new one (hashed) and emails it. Throws if the
+// email can't be sent; the new code is removed in that case.
+async function issuePasswordChangeCode(user) {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  const expiresAt = new Date(Date.now() + PASSWORD_CHANGE_CODE_TTL_MS);
+  const [, created] = await prisma.$transaction([
+    prisma.passwordChangeCode.updateMany({ where: { userId: user.id, used: false }, data: { used: true } }),
+    prisma.passwordChangeCode.create({ data: { userId: user.id, codeHash: await bcrypt.hash(code, 10), expiresAt } }),
+  ]);
+  try {
+    await sendMail({
+      to: user.email,
+      subject: "Confirm your Credify password change",
+      text: [
+        `Hi ${user.name},`,
+        "",
+        `Your code to confirm changing your Credify password is: ${code}`,
+        "",
+        "It expires in 5 minutes and can only be used once. Your password won't change until you enter it.",
+        "If you didn't try to change your password, don't share this code: someone may know your current password.",
+      ].join("\n"),
+      html: `
+        <p>Hi ${escapeHtml(user.name)},</p>
+        <p>Your code to confirm changing your Credify password is:</p>
+        <p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:12px 0">${code}</p>
+        <p style="color:#64748b;font-size:13px">It expires in 5 minutes and can only be used once. Your password won't change until you enter it.<br>
+        If you didn't try to change your password, don't share this code: someone may know your current password.</p>`,
+    });
+  } catch (err) {
+    await prisma.passwordChangeCode.delete({ where: { id: created.id } }).catch(() => {});
+    throw err;
+  }
+  console.log(`Password change code emailed for user ${user.id}.`);
+  return expiresAt;
+}
+
+// POST /api/auth/change-password { currentPassword, newPassword } (signed in) — step 1.
+// Nothing changes yet: a code is emailed and a pending token returned.
+async function changePassword(req, res) {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      return res.status(400).json({ error: "Current password is required." });
+    }
+    if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
+    if (!user) {
+      return res.status(404).json({ error: "User not found." });
+    }
+
+    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!matches) {
+      return res.status(401).json({ error: "Current password is incorrect." });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+    let expiresAt;
+    try {
+      expiresAt = await issuePasswordChangeCode(user);
+    } catch (err) {
+      console.error(`Password change code email for user ${user.id} failed:`, err.message);
+      return res.status(502).json({ error: "We couldn't send your confirmation code, so your password hasn't been changed. Please try again." });
+    }
+
+    res.json({
+      requiresCode: true,
+      pendingToken: pendingPasswordChangeToken(user.id, newPasswordHash),
+      email: maskEmail(user.email),
+      expiresAt,
+      message: "We've emailed you a code to confirm the change.",
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not change password." });
+  }
+}
+
+// POST /api/auth/change-password/verify { pendingToken, code } (signed in) — step 2.
+async function verifyPasswordChange(req, res) {
+  try {
+    const { pendingToken, code } = req.body || {};
+    const userId = req.user.userId;
+    const pending = readPendingPasswordChange(pendingToken, userId);
+    if (!pending) return res.status(400).json(PASSWORD_CHANGE_EXPIRED);
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: "Enter the 6-digit code from your email." });
+    }
+
+    const latest = await prisma.passwordChangeCode.findFirst({
+      where: { userId, used: false },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!latest) {
+      return res.status(400).json({ error: "This code is no longer valid. Request a new one.", code: "CODE_INVALID" });
+    }
+    if (latest.expiresAt <= new Date()) {
+      return res.status(400).json({ error: "This code has expired. Request a new one.", code: "CODE_EXPIRED" });
+    }
+    if (!(await bcrypt.compare(code, latest.codeHash))) {
+      // Count the miss; after too many, this code stops working.
+      const attempts = latest.attempts + 1;
+      await prisma.passwordChangeCode.update({
+        where: { id: latest.id },
+        data: { attempts, ...(attempts >= MAX_CODE_ATTEMPTS ? { used: true } : {}) },
+      });
+      if (attempts >= MAX_CODE_ATTEMPTS) {
+        return res.status(400).json({ error: "Too many incorrect codes. Request a new one.", code: "CODE_LOCKED" });
+      }
+      const left = MAX_CODE_ATTEMPTS - attempts;
+      return res.status(400).json({ error: `That code is incorrect. ${left} attempt${left === 1 ? "" : "s"} left.`, code: "CODE_WRONG" });
+    }
+
+    // Use the code up and write the new password together, so the same code can't apply twice.
+    const changed = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordChangeCode.updateMany({ where: { id: latest.id, used: false }, data: { used: true } });
+      if (claimed.count === 0) return false;
+      await tx.user.update({ where: { id: userId }, data: { passwordHash: pending.newPasswordHash } });
+      return true;
+    });
+    if (!changed) {
+      return res.status(400).json({ error: "This code is no longer valid. Request a new one.", code: "CODE_INVALID" });
+    }
+    res.json({ message: "Your password has been changed." });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not verify your code." });
+  }
+}
+
+// POST /api/auth/change-password/resend { pendingToken } (signed in)
+async function resendPasswordChange(req, res) {
+  try {
+    const userId = req.user.userId;
+    if (!readPendingPasswordChange(req.body?.pendingToken, userId)) return res.status(400).json(PASSWORD_CHANGE_EXPIRED);
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ error: "User not found." });
+
+    const last = await prisma.passwordChangeCode.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
+    const waitMs = last ? RESEND_COOLDOWN_MS - (Date.now() - last.createdAt.getTime()) : 0;
+    if (waitMs > 0) {
+      const seconds = Math.ceil(waitMs / 1000);
+      return res.status(429).json({ error: `Please wait ${seconds} second${seconds === 1 ? "" : "s"} before requesting another code.` });
+    }
+
+    let expiresAt;
+    try {
+      expiresAt = await issuePasswordChangeCode(user);
+    } catch (err) {
+      console.error(`Password change code email for user ${user.id} failed:`, err.message);
+      return res.status(502).json({ error: "We couldn't send a new code. Please try again." });
+    }
+    res.json({ message: "We've sent you a new code.", email: maskEmail(user.email), expiresAt });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not send a new code." });
+  }
+}
+
 // PUT /api/auth/2fa { enabled, password } (signed in). Turning it on is
 // immediate; turning it off needs the current password, so a hijacked
 // session can't quietly remove the protection.
@@ -539,6 +718,8 @@ async function setTwoFactor(req, res) {
 }
 
 module.exports = {
+  verifyPasswordChange,
+  resendPasswordChange,
   createPasswordReset,
   register,
   login,

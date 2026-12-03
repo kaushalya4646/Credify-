@@ -45,6 +45,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   notifications       Notification[]
   twoFactorCodes      TwoFactorCode[]
+  passwordChangeCodes PasswordChangeCode[]
 }
   
 model CandidateProfile {
@@ -401,4 +402,20 @@ model HelpFaq {
   order      Int
 
   @@index([categoryId, order])
+}
+
+// Emailed 6-digit code that confirms a password change (POST /api/auth/change-password).
+// The new password itself is not stored here: its hash travels, encrypted, in the
+// short-lived pending token and is only written to the user once the code is confirmed.
+model PasswordChangeCode {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  attempts  Int      @default(0) // wrong guesses against this code
+  createdAt DateTime @default(now())
+
+  @@index([userId, used])
 }
