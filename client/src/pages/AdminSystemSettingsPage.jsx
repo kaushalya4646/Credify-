@@ -633,7 +633,7 @@ export default function AdminSystemSettingsPage() {
                   {cleaning ? "Cleaning up…" : "Clean up expired data"}
                 </button>
                 <p className="mt-2 text-xs text-slate-500">
-                  Removes expired or already-used password reset codes and two-factor codes. Nothing else is affected.
+                  Removes expired or already-used password reset codes, two-factor codes and password change codes. Nothing else is affected.
                 </p>
                 {cleanupMessage && (
                   <p
@@ -652,13 +652,17 @@ export default function AdminSystemSettingsPage() {
   );
 }
 
-// { expiredPasswordResetTokens: 4, expiredTwoFactorCodes: 2 } -> "Removed 4 expired password reset
-// tokens and 2 expired two-factor codes." Types with a zero count aren't mentioned.
-function describeCleanup({ expiredPasswordResetTokens: tokens = 0, expiredTwoFactorCodes: codes = 0 }) {
+// { expiredPasswordResetTokens: 4, expiredTwoFactorCodes: 2, expiredPasswordChangeCodes: 1 } ->
+// "Removed 4 expired password reset tokens, 2 expired two-factor codes and 1 expired password
+// change code." Types with a zero count aren't mentioned.
+function describeCleanup({ expiredPasswordResetTokens: tokens = 0, expiredTwoFactorCodes: codes = 0, expiredPasswordChangeCodes: changeCodes = 0 }) {
   const parts = [];
   if (tokens > 0) parts.push(`${tokens} expired password reset token${tokens === 1 ? "" : "s"}`);
   if (codes > 0) parts.push(`${codes} expired two-factor code${codes === 1 ? "" : "s"}`);
-  return parts.length ? `Removed ${parts.join(" and ")}.` : "Nothing to clean up right now.";
+  if (changeCodes > 0) parts.push(`${changeCodes} expired password change code${changeCodes === 1 ? "" : "s"}`);
+  if (parts.length === 0) return "Nothing to clean up right now.";
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `Removed ${list}.`;
 }
 
 // "Never" or a number of days/weeks/months/years.

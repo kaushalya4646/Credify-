@@ -1,18 +1,21 @@
 const prisma = require("../lib/prisma");
 
-// POST /api/admin/system/cleanup — deletes only password reset tokens and
-// two-factor codes that are already used or past their expiry. Nothing else.
+// POST /api/admin/system/cleanup — deletes only password reset tokens, two-factor
+// codes and password change codes that are already used or past their expiry.
+// Nothing else.
 async function cleanupExpiredData(req, res) {
   try {
     const now = new Date();
     const stale = { OR: [{ used: true }, { expiresAt: { lt: now } }] };
-    const [resetTokens, twoFactorCodes] = await prisma.$transaction([
+    const [resetTokens, twoFactorCodes, passwordChangeCodes] = await prisma.$transaction([
       prisma.passwordResetToken.deleteMany({ where: stale }),
       prisma.twoFactorCode.deleteMany({ where: stale }),
+      prisma.passwordChangeCode.deleteMany({ where: stale }),
     ]);
     res.json({
       expiredPasswordResetTokens: resetTokens.count,
       expiredTwoFactorCodes: twoFactorCodes.count,
+      expiredPasswordChangeCodes: passwordChangeCodes.count,
     });
   } catch (err) {
     console.error(err);

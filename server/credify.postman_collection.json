@@ -999,7 +999,7 @@
             "method": "POST",
             "url": "{{baseUrl}}/api/admin/system/cleanup",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
-            "description": "Warning: deletes rows for good.\n\nRemoves only password reset tokens and two-factor codes that are already used or past their expiry. Returns { expiredPasswordResetTokens, expiredTwoFactorCodes } (how many of each were removed)."
+            "description": "Warning: deletes rows for good.\n\nRemoves only password reset tokens, two-factor codes and password change codes that are already used or past their expiry. Returns { expiredPasswordResetTokens, expiredTwoFactorCodes, expiredPasswordChangeCodes } (how many of each were removed)."
           }
         },
         {
