@@ -47,7 +47,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"candidate@test.com\", \"password\": \"test1234\", \"name\": \"Candidate Test\", \"role\": \"CANDIDATE\"}"
-            }
+            },
+            "description": "Warning: emails a real verification link to this address.\n\nPublic. 201 { id, email, name, role, requiresVerification, emailSent, pendingToken, message }. No session is created: the account can't log in until the email is verified (\"Verify Email\"), unless an admin has turned off \"Require email verification\". emailSent is false if the email couldn't be sent; the account still exists and \"Resend Verification Email\" can send it again. 400 for a missing field, an invalid email or role; 409 if the email is taken; 403 if registration is closed."
           }
         },
         {
@@ -59,7 +60,34 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"recruiter@test.com\", \"password\": \"test1234\", \"name\": \"Recruiter Test\", \"role\": \"RECRUITER\"}"
-            }
+            },
+            "description": "Warning: emails a real verification link to this address.\n\nPublic. 201 { id, email, name, role, requiresVerification, emailSent, pendingToken, message }. No session is created: the account can't log in until the email is verified (\"Verify Email\"), unless an admin has turned off \"Require email verification\". emailSent is false if the email couldn't be sent; the account still exists and \"Resend Verification Email\" can send it again. 400 for a missing field, an invalid email or role; 409 if the email is taken; 403 if registration is closed."
+          }
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/verify-email",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\": \"REPLACE_VERIFICATION_TOKEN\"}"
+            },
+            "description": "Public. token is the value after ?token= in the link from the registration email. 200 { message, email } marks the account's email as verified and uses the link up (other outstanding links stop working too). 400 with reason invalid | expired | used. Links last 24 hours."
+          }
+        },
+        {
+          "name": "Resend Verification Email",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/resend-verification",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pendingToken\": \"REPLACE_PENDING_VERIFICATION_TOKEN\", \"email\": \"corrected-address@example.com\"}"
+            },
+            "description": "Warning: emails a real verification link; the previous link stops working. With email, also changes the account's address first.\n\nPublic. pendingToken comes from Register or from a Login refused with EMAIL_NOT_VERIFIED (valid 1 hour). Leave out email to resend to the current address; give a different email to correct a mistyped address (only possible while unverified). 200 { message, email }. 401 VERIFICATION_SESSION_EXPIRED if the pending token expired (log in again); 400 ALREADY_VERIFIED; 400 invalid email; 409 email taken; 429 if asked again within 30 seconds; 502 if the email couldn't be sent."
           }
         },
         {
@@ -85,7 +113,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"admin@test.com\", \"password\": \"test1234\"}"
-            }
+            },
+            "description": "Saves the token into the collection variable. 401 for a wrong email/password. 403 code EMAIL_NOT_VERIFIED (with email and a pendingToken for \"Resend Verification Email\") if the account's email isn't verified yet and verification is required; 403 ACCOUNT_SUSPENDED; 503 PLATFORM_DISABLED; { requires2FA, pendingToken } for two-factor accounts."
           }
         },
         {
@@ -111,7 +140,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"candidate@test.com\", \"password\": \"test1234\"}"
-            }
+            },
+            "description": "Saves the token into the collection variable. 401 for a wrong email/password. 403 code EMAIL_NOT_VERIFIED (with email and a pendingToken for \"Resend Verification Email\") if the account's email isn't verified yet and verification is required; 403 ACCOUNT_SUSPENDED; 503 PLATFORM_DISABLED; { requires2FA, pendingToken } for two-factor accounts."
           }
         },
         {
@@ -137,7 +167,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\"email\": \"recruiter@test.com\", \"password\": \"test1234\"}"
-            }
+            },
+            "description": "Saves the token into the collection variable. 401 for a wrong email/password. 403 code EMAIL_NOT_VERIFIED (with email and a pendingToken for \"Resend Verification Email\") if the account's email isn't verified yet and verification is required; 403 ACCOUNT_SUSPENDED; 503 PLATFORM_DISABLED; { requires2FA, pendingToken } for two-factor accounts."
           }
         },
         {
@@ -226,7 +257,7 @@
               "mode": "raw",
               "raw": "{\"token\": \"REPLACE_RESET_TOKEN\", \"newPassword\": \"test1234\"}"
             },
-            "description": "Warning: really changes the account's password and uses up the link.\n\nPublic. newPassword must be at least 8 characters. 400 with reason invalid | expired | used for a bad link."
+            "description": "Warning: really changes the account's password and uses up the link.\n\nPublic. newPassword must be at least 8 characters. 400 with reason invalid | expired | used for a bad link. Completing a reset also marks the account's email as verified (following the emailed link proves the address)."
           }
         },
         {
@@ -886,7 +917,7 @@
               "mode": "raw",
               "raw": "{\"name\": \"Candidate Test\", \"email\": \"candidate@test.com\"}"
             },
-            "description": "Updates name and/or email. Account type can't be changed: sending a different role returns 400."
+            "description": "Warning: changing the email really emails a verification link to the new address.\n\nUpdates name and/or email. Account type can't be changed: sending a different role returns 400. A new email (not just a change of letter case) marks the account unverified and emails a verification link to it; the user can't log in until it's confirmed (they can resend it, or fix the address, from the login page). The response then adds verificationEmailSent and message. 400 for an invalid email, 409 if it's taken."
           }
         },
         {
@@ -999,7 +1030,7 @@
             "method": "POST",
             "url": "{{baseUrl}}/api/admin/system/cleanup",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
-            "description": "Warning: deletes rows for good.\n\nRemoves only password reset tokens, two-factor codes and password change codes that are already used or past their expiry. Returns { expiredPasswordResetTokens, expiredTwoFactorCodes, expiredPasswordChangeCodes } (how many of each were removed)."
+            "description": "Warning: deletes rows for good, including accounts.\n\nRemoves password reset tokens, two-factor codes, password change codes and email verification links that are already used or past their expiry (except the newest link of an account that's still unverified, which records when it was last emailed). Also deletes sign-ups that never verified their email (never admins) once their last verification link has been expired for 7 days, but only while \"Require email verification\" is on and only if they have nothing to lose (no profile details, attempts, verifications, jobs, applications or feedback); those that do are kept and counted. Returns { expiredPasswordResetTokens, expiredTwoFactorCodes, expiredPasswordChangeCodes, expiredEmailVerificationTokens, removedUnverifiedAccounts, keptUnverifiedAccounts }."
           }
         },
         {

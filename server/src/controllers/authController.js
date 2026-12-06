@@ -19,6 +19,9 @@ async function register(req, res) {
     if (!SIGNUP_ROLES.includes(role)) {
       return res.status(400).json({ error: `role must be one of: ${SIGNUP_ROLES.join(", ")}.` });
     }
+    if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
+      return res.status(400).json({ error: "Enter a valid email address." });
+    }
 
     const settings = await getSettings();
     if (!settings.allowRegistration) {
@@ -46,11 +49,30 @@ async function register(req, res) {
       },
     });
 
+    // The account exists either way; if the email can't be sent, the "check your
+    // email" screen lets them fix the address and resend.
+    let emailSent = true;
+    try {
+      const info = await sendMail(await createEmailVerification(user));
+      console.log(`Verification email for user ${user.id} accepted by the mail server (${info.messageId}).`);
+    } catch (err) {
+      emailSent = false;
+      console.error(`Verification email for user ${user.id} failed:`, err.message);
+    }
+
+    // No session here: the user signs in after verifying (unless an admin has
+    // turned "Require email verification" off).
     res.status(201).json({
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
+      requiresVerification: settings.requireEmailVerification,
+      emailSent,
+      pendingToken: pendingVerificationToken(user),
+      message: emailSent
+        ? `We've sent a verification link to ${user.email}.`
+        : `Your account was created, but we couldn't send the verification email to ${user.email}. Check the address and send it again.`,
     });
   } catch (err) {
     console.error(err);
@@ -85,6 +107,12 @@ async function login(req, res) {
     const settings = await getSettings();
     if (settings.platformDisabled && user.role !== "ADMIN") {
       return res.status(503).json({ error: "Credify is under maintenance. Please try again later.", code: "PLATFORM_DISABLED" });
+    }
+
+    // Unverified email: no session. Also checked after the password, so it
+    // doesn't reveal anything about accounts the caller can't sign in to.
+    if (settings.requireEmailVerification && !user.emailVerified) {
+      return res.status(403).json(emailNotVerified(user));
     }
 
     // Two-factor accounts get a short-lived "pending" token and an emailed code
@@ -281,9 +309,12 @@ async function resetPassword(req, res) {
       // Claim the token first so two requests can't both use it.
       const claimed = await tx.passwordResetToken.updateMany({ where: { id: record.id, used: false }, data: { used: true } });
       if (claimed.count === 0) return { reason: "used" };
-      await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+      // Following an emailed link proves they own the address, so it counts as
+      // verifying it (this is also how invited admins get verified).
+      await tx.user.update({ where: { id: record.userId }, data: { passwordHash, emailVerified: true, emailVerifiedAt: new Date() } });
       // Any other outstanding links for this account stop working too.
       await tx.passwordResetToken.updateMany({ where: { userId: record.userId, used: false }, data: { used: true } });
+      await tx.emailVerificationToken.updateMany({ where: { userId: record.userId, used: false }, data: { used: true } });
       return { ok: true };
     });
 
@@ -335,6 +366,9 @@ async function signInBlocked(user) {
   const settings = await getSettings();
   if (settings.platformDisabled && user.role !== "ADMIN") {
     return { status: 503, body: { error: "Credify is under maintenance. Please try again later.", code: "PLATFORM_DISABLED" } };
+  }
+  if (settings.requireEmailVerification && !user.emailVerified) {
+    return { status: 403, body: emailNotVerified(user) };
   }
   return { settings };
 }
@@ -681,6 +715,175 @@ async function resendPasswordChange(req, res) {
   }
 }
 
+// ---- Email verification (link emailed at registration) ----
+// Same storage pattern as password reset links: only a SHA-256 hash of the
+// emailed token is stored, with an expiry; it works once, and issuing a new one
+// retires the older ones. Registration (and a login refused because the email
+// isn't verified) returns a short-lived pending token, like two-factor sign-in,
+// which is what lets the user resend the email or correct a mistyped address.
+
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PENDING_VERIFICATION_TTL = "1h";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VERIFICATION_TOKEN_ERRORS = {
+  invalid: "This verification link isn't valid. Log in to request a new one.",
+  expired: "This verification link has expired. Log in to request a new one.",
+  used: "This verification link has already been used. If your email address is verified, you can log in.",
+};
+const VERIFICATION_SESSION_EXPIRED = {
+  error: "This page has expired. Log in again to get a new verification email.",
+  code: "VERIFICATION_SESSION_EXPIRED",
+};
+
+// The response for a correct password on an account whose email isn't verified yet.
+// The full address is shown (they just proved the password) so a typo is easy to spot.
+function emailNotVerified(user) {
+  return {
+    error: `Please verify your email address before logging in. We sent a verification link to ${user.email}.`,
+    code: "EMAIL_NOT_VERIFIED",
+    email: user.email,
+    pendingToken: pendingVerificationToken(user),
+  };
+}
+
+function pendingVerificationToken(user) {
+  return jwt.sign({ userId: user.id, purpose: "pending-email-verification" }, process.env.JWT_SECRET, {
+    expiresIn: PENDING_VERIFICATION_TTL,
+  });
+}
+// The user id inside a valid pending-verification token, or null.
+function readPendingVerification(token) {
+  try {
+    const decoded = jwt.verify(String(token || ""), process.env.JWT_SECRET);
+    return decoded.purpose === "pending-email-verification" ? decoded.userId : null;
+  } catch {
+    return null;
+  }
+}
+
+// Looks up a token from the verification link. Returns { record } or { reason }.
+async function findVerificationToken(token, db = prisma) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return { reason: "invalid" };
+  const record = await db.emailVerificationToken.findUnique({ where: { tokenHash: hashResetToken(token) } });
+  if (!record) return { reason: "invalid" };
+  if (record.used) return { reason: "used" };
+  if (record.expiresAt <= new Date()) return { reason: "expired" };
+  return { record };
+}
+
+function verificationEmail(name, link) {
+  const text = [
+    `Hi ${name},`,
+    "",
+    "Welcome to Credify! Please confirm this is your email address by opening this link (it works for 24 hours and only once):",
+    link,
+    "",
+    "You'll be able to log in once your email address is verified.",
+    "If you didn't create a Credify account, you can ignore this email.",
+  ].join("\n");
+  const html = `
+    <p>Hi ${escapeHtml(name)},</p>
+    <p>Welcome to Credify! Please confirm this is your email address. You'll be able to log in once it's verified.</p>
+    <p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#2563EB;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Verify your email</a></p>
+    <p style="color:#64748b;font-size:13px">This link works for 24 hours and can only be used once.<br>
+    If the button doesn't work, copy this into your browser:<br>${link}</p>
+    <p style="color:#64748b;font-size:13px">If you didn't create a Credify account, you can ignore this email.</p>`;
+  return { text, html };
+}
+
+// Creates a fresh verification token (retiring any earlier unused ones) and
+// returns the email to send.
+async function createEmailVerification(user) {
+  const token = crypto.randomBytes(32).toString("hex");
+  await prisma.$transaction([
+    prisma.emailVerificationToken.updateMany({ where: { userId: user.id, used: false }, data: { used: true } }),
+    prisma.emailVerificationToken.create({
+      data: { userId: user.id, tokenHash: hashResetToken(token), expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS) },
+    }),
+  ]);
+  const clientUrl = (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "");
+  const link = `${clientUrl}/verify-email?token=${token}`;
+  return { to: user.email, subject: "Verify your email address for Credify", ...verificationEmail(user.name, link) };
+}
+
+// POST /api/auth/verify-email { token } — from the link in the email.
+async function verifyEmail(req, res) {
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const { record, reason } = await findVerificationToken(req.body?.token, tx);
+      if (reason) return { reason };
+      // Claim the token first so two requests can't both use it.
+      const claimed = await tx.emailVerificationToken.updateMany({ where: { id: record.id, used: false }, data: { used: true } });
+      if (claimed.count === 0) return { reason: "used" };
+      const user = await tx.user.update({ where: { id: record.userId }, data: { emailVerified: true, emailVerifiedAt: new Date() }, select: { email: true } });
+      // Any other outstanding links for this account stop working too.
+      await tx.emailVerificationToken.updateMany({ where: { userId: record.userId, used: false }, data: { used: true } });
+      return { email: user.email };
+    });
+
+    if (result.reason) return res.status(400).json({ error: VERIFICATION_TOKEN_ERRORS[result.reason], reason: result.reason });
+    res.json({ message: "Your email address is verified. You can now log in.", email: result.email });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not verify your email address." });
+  }
+}
+
+// POST /api/auth/resend-verification { pendingToken, email? } — sends a new link.
+// With a different email, the address is corrected first (only while unverified),
+// so a typo at registration isn't permanent.
+async function resendVerification(req, res) {
+  try {
+    const userId = readPendingVerification(req.body?.pendingToken);
+    if (!userId) return res.status(401).json(VERIFICATION_SESSION_EXPIRED);
+    let user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(401).json(VERIFICATION_SESSION_EXPIRED);
+    if (user.emailVerified) {
+      return res.status(400).json({ error: "Your email address is already verified. You can log in.", code: "ALREADY_VERIFIED" });
+    }
+
+    const requested = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+    const changing = requested !== "" && requested.toLowerCase() !== user.email.toLowerCase();
+    if (changing) {
+      if (!EMAIL_PATTERN.test(requested)) return res.status(400).json({ error: "Enter a valid email address." });
+      const taken = await prisma.user.findFirst({
+        where: { email: { equals: requested, mode: "insensitive" }, id: { not: user.id } },
+        select: { id: true },
+      });
+      if (taken) return res.status(409).json({ error: "An account with this email already exists." });
+    }
+
+    const last = await prisma.emailVerificationToken.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
+    const waitMs = last ? RESEND_COOLDOWN_MS - (Date.now() - last.createdAt.getTime()) : 0;
+    if (waitMs > 0) {
+      const seconds = Math.ceil(waitMs / 1000);
+      return res.status(429).json({ error: `Please wait ${seconds} second${seconds === 1 ? "" : "s"} before requesting another email.` });
+    }
+
+    if (changing) {
+      try {
+        user = await prisma.user.update({ where: { id: user.id }, data: { email: requested } });
+      } catch (err) {
+        if (err.code === "P2002") return res.status(409).json({ error: "An account with this email already exists." });
+        throw err;
+      }
+      console.log(`User ${user.id} corrected their unverified email address.`);
+    }
+
+    try {
+      const info = await sendMail(await createEmailVerification(user));
+      console.log(`Verification email for user ${user.id} accepted by the mail server (${info.messageId}).`);
+    } catch (err) {
+      console.error(`Verification email for user ${user.id} failed:`, err.message);
+      return res.status(502).json({ error: "We couldn't send the verification email. Check the address and try again.", email: user.email });
+    }
+    res.json({ message: `We've sent a new verification link to ${user.email}.`, email: user.email });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not send a new verification email." });
+  }
+}
+
 // PUT /api/auth/2fa { enabled, password } (signed in). Turning it on is
 // immediate; turning it off needs the current password, so a hijacked
 // session can't quietly remove the protection.
@@ -718,6 +921,9 @@ async function setTwoFactor(req, res) {
 }
 
 module.exports = {
+  createEmailVerification,
+  verifyEmail,
+  resendVerification,
   verifyPasswordChange,
   resendPasswordChange,
   createPasswordReset,

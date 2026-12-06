@@ -32,6 +32,13 @@ model User {
   assessmentReminders Boolean  @default(true)
   marketingEmails     Boolean  @default(false)
   twoFactorEnabled    Boolean  @default(false) // email a 6-digit code at sign-in
+  // Set once the user clicks the link emailed at registration (or completes a
+  // password reset/admin invite link, which also proves they own the address).
+  emailVerified       Boolean  @default(false)
+  // When the address was last verified. Stays set if an admin later changes the
+  // email (emailVerified goes back to false), so "never verified" is
+  // emailVerifiedAt = null: that's what the expired-data cleanup looks for.
+  emailVerifiedAt     DateTime?
   createdAt    DateTime @default(now())
   candidateProfile CandidateProfile?
   recruiterProfile RecruiterProfile?
@@ -46,6 +53,7 @@ model User {
   notifications       Notification[]
   twoFactorCodes      TwoFactorCode[]
   passwordChangeCodes PasswordChangeCode[]
+  emailVerificationTokens EmailVerificationToken[]
 }
   
 model CandidateProfile {
@@ -415,6 +423,21 @@ model PasswordChangeCode {
   expiresAt DateTime
   used      Boolean  @default(false)
   attempts  Int      @default(0) // wrong guesses against this code
+  createdAt DateTime @default(now())
+
+  @@index([userId, used])
+}
+
+// Link emailed at registration to confirm the address. Same pattern as
+// PasswordResetToken: only a SHA-256 hash of the token is stored, it expires
+// (24 hours), works once, and a new one retires any older unused ones.
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@index([userId, used])

@@ -47,7 +47,8 @@ async function main() {
   // Hashed exactly like every other account (bcrypt, 10 rounds); never stored as plain text.
   const passwordHash = await bcrypt.hash(password, 10);
   const admin = await prisma.user.create({
-    data: { email, passwordHash, name: "Admin", role: "ADMIN" },
+    // The person running this typed the address themselves, so it counts as verified.
+    data: { email, passwordHash, name: "Admin", role: "ADMIN", emailVerified: true, emailVerifiedAt: new Date() },
     select: { email: true },
   });
   console.log(`Admin account created for ${admin.email}. Sign in and change the name on the Admin Profile page.`);

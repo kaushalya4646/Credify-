@@ -60,9 +60,13 @@ function failRequest(data, token, status) {
   if (token && data && data.code === "PLATFORM_DISABLED") {
     forceLogout("Credify is under maintenance. Please try again later.");
   }
+  if (token && data && data.code === "EMAIL_NOT_VERIFIED") {
+    forceLogout("Please verify your email address. Log in to get a new verification email.");
+  }
   const error = new Error(message);
   error.status = status;
   error.code = data?.code;
+  error.data = data; // the whole error body, for responses that carry more (e.g. a pending token)
   throw error;
 }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import SampleProfileCard from '../components/SampleProfileCard'
+import VerifyEmailPanel from '../components/VerifyEmailPanel'
 import { api } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 
@@ -30,6 +31,8 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // After registering: { email, pendingToken, emailSent } for the "check your email" screen.
+  const [verification, setVerification] = useState(null)
 
   const navigate = useNavigate()
   const { login } = useAuth()
@@ -59,15 +62,22 @@ export default function RegisterPage() {
 
     setSubmitting(true)
     try {
-      await api.post('/api/auth/register', {
+      const created = await api.post('/api/auth/register', {
         name: form.fullName.trim(),
         email: form.email.trim(),
         password: form.password,
         role: backendRole,
       })
 
-      // Registration succeeded but doesn't return a token, so log in right after
-      // with the same credentials to take the user straight to their dashboard.
+      // The account can't be used until the email address is verified: show
+      // "check your email" instead of signing in.
+      if (created.requiresVerification !== false) {
+        setVerification({ email: created.email, pendingToken: created.pendingToken, emailSent: created.emailSent })
+        setForm({ fullName: '', email: '', password: '', confirm: '' })
+        return
+      }
+
+      // Verification switched off by an admin: sign in right away, as before.
       const result = await api.post('/api/auth/login', {
         email: form.email.trim(),
         password: form.password,
@@ -122,6 +132,50 @@ export default function RegisterPage() {
           <span className="text-[26px] font-bold leading-none tracking-tight text-primary">Credify</span>
         </Link>
 
+        {verification ? (
+          <div data-testid="check-email" className="w-full max-w-[480px] rounded-2xl border border-gray-200 bg-white p-6 sm:p-10">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
+              <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="M3.5 6.5l8.5 6 8.5-6" />
+              </svg>
+            </div>
+            <h1 className="text-center text-[28px] font-bold leading-9 tracking-tight text-gray-900">
+              Check your email to verify your account
+            </h1>
+            {verification.emailSent ? (
+              <p className="mt-3 text-center text-sm text-gray-500">
+                We&rsquo;ve sent a verification link to{' '}
+                <span data-testid="check-email-address" className="font-semibold text-gray-900">{verification.email}</span>.
+                Open it to activate your account; it works for 24 hours. You can log in once your email is verified.
+              </p>
+            ) : (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                Your account was created, but we couldn&rsquo;t send the verification email to{' '}
+                <span data-testid="check-email-address" className="font-semibold">{verification.email}</span>.
+                Check the address, then send it again below.
+              </p>
+            )}
+            <p className="mt-3 text-center text-xs text-gray-500">
+              Not in your inbox? Check your spam folder, or make sure the address above is right.
+            </p>
+            <div className="mt-6">
+              <VerifyEmailPanel
+                email={verification.email}
+                pendingToken={verification.pendingToken}
+                onEmailChange={(email) => setVerification((v) => ({ ...v, email, emailSent: true }))}
+              />
+            </div>
+            <div className="mt-6 border-t border-gray-200 pt-6 text-center">
+              <p className="text-sm text-gray-500">
+                Already verified?{' '}
+                <Link to="/login" className="font-semibold text-primary hover:underline">
+                  Log in
+                </Link>
+              </p>
+            </div>
+          </div>
+        ) : (
         <div className="w-full max-w-[480px] rounded-2xl border border-gray-200 bg-white p-6 sm:p-10">
           <h1 className="text-[28px] font-bold leading-9 tracking-tight text-gray-900">
             Create your Credify account
@@ -315,6 +369,7 @@ export default function RegisterPage() {
             </p>
           </div>
         </div>
+        )}
       </main>
     </div>
   )

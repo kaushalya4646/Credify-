@@ -28,13 +28,17 @@ async function requireAuth(req, res, next) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { isActive: true },
+      select: { isActive: true, emailVerified: true },
     });
     if (!user) {
       return res.status(401).json({ error: "This account no longer exists." });
     }
     if (!user.isActive) {
       return res.status(403).json({ error: "This account has been suspended. Contact an administrator.", code: "ACCOUNT_SUSPENDED" });
+    }
+    // Sessions issued while verification wasn't required stop working once it is.
+    if (!user.emailVerified && (await getSettings()).requireEmailVerification) {
+      return res.status(403).json({ error: "Please verify your email address. Log in again to get a new verification email.", code: "EMAIL_NOT_VERIFIED" });
     }
     // Maintenance mode also cuts off non-admins who were already signed in.
     if (decoded.role !== "ADMIN" && (await getSettings()).platformDisabled) {

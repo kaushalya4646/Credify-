@@ -12,6 +12,8 @@ const {
   verifyTwoFactor,
   resendTwoFactor,
   setTwoFactor,
+  verifyEmail,
+  resendVerification,
 } = require("../controllers/authController");
 const { requireAuth } = require("../middleware/authMiddleware");
 
@@ -27,6 +29,10 @@ router.post("/change-password/resend", requireAuth, resendPasswordChange);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password/check", checkResetToken);
 router.post("/reset-password", resetPassword);
+// Email verification: the link from the registration email, and a new link
+// (optionally to a corrected address) using the pending token from register/login.
+router.post("/verify-email", verifyEmail);
+router.post("/resend-verification", resendVerification);
 // Second step of a two-factor sign-in (uses the pending token from login).
 router.post("/verify-2fa", verifyTwoFactor);
 router.post("/resend-2fa", resendTwoFactor);

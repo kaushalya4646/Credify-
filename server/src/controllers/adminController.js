@@ -2,7 +2,7 @@ const prisma = require("../lib/prisma");
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
 const { sendMail } = require("../lib/mailer");
-const { createPasswordReset } = require("./authController");
+const { createPasswordReset, createEmailVerification } = require("./authController");
 
 async function getAllUsers(req, res) {
   try {
@@ -13,6 +13,7 @@ async function getAllUsers(req, res) {
         email: true,
         role: true,
         isActive: true,
+        emailVerified: true,
         createdAt: true,
         candidateProfile: {
           select: {
@@ -34,7 +35,8 @@ async function getAllUsers(req, res) {
       isActive: u.isActive,
       createdAt: u.createdAt,
       careerRole: u.candidateProfile?.targetCareerRole?.name || null,
-      verified: u.skillVerifications.some((v) => v.status === "Verified"),
+      verified: u.skillVerifications.some((v) => v.status === "Verified"), // has a verified skill
+      emailVerified: u.emailVerified,
     }));
 
     res.json(result);
@@ -84,19 +86,60 @@ async function updateUser(req, res) {
       }
     }
 
+    const current = await prisma.user.findUnique({ where: { id }, select: { email: true } });
+    if (!current) {
+      return res.status(404).json({ error: "User not found." });
+    }
+
     const data = {};
     if (name !== undefined) data.name = name;
-    if (email !== undefined) data.email = email;
+    // A new address hasn't been verified by anyone: the user has to confirm it
+    // (a link is emailed to it) before they can sign in again. A change of
+    // letter case only is the same mailbox, so it doesn't count.
+    let emailChanged = false;
+    if (email !== undefined) {
+      const newEmail = typeof email === "string" ? email.trim() : "";
+      if (!EMAIL_PATTERN.test(newEmail)) {
+        return res.status(400).json({ error: "Enter a valid email address." });
+      }
+      emailChanged = newEmail.toLowerCase() !== current.email.toLowerCase();
+      if (emailChanged) {
+        const taken = await prisma.user.findFirst({
+          where: { email: { equals: newEmail, mode: "insensitive" }, id: { not: id } },
+          select: { id: true },
+        });
+        if (taken) return res.status(409).json({ error: "An account with this email already exists." });
+        data.emailVerified = false;
+      }
+      data.email = newEmail;
+    }
 
     const user = await prisma.user.update({
       where: { id },
       data,
     });
 
-    res.json({ id: user.id, name: user.name, email: user.email, role: user.role });
+    const body = { id: user.id, name: user.name, email: user.email, role: user.role, emailVerified: user.emailVerified };
+    if (emailChanged) {
+      // createEmailVerification also retires any links sent to the old address.
+      try {
+        const info = await sendMail(await createEmailVerification(user));
+        console.log(`Verification email for user ${user.id} (email changed by an admin) accepted by the mail server (${info.messageId}).`);
+        body.verificationEmailSent = true;
+        body.message = `Email changed. A verification link has been sent to ${user.email}; they'll need to verify it before they can log in again.`;
+      } catch (err) {
+        console.error(`Verification email for user ${user.id} failed:`, err.message);
+        body.verificationEmailSent = false;
+        body.message = `Email changed, but the verification email to ${user.email} couldn't be sent. They can request a new one from the login page.`;
+      }
+    }
+    res.json(body);
   } catch (err) {
     if (err.code === "P2025") {
       return res.status(404).json({ error: "User not found." });
+    }
+    if (err.code === "P2002") {
+      return res.status(409).json({ error: "An account with this email already exists." });
     }
     console.error(err);
     res.status(500).json({ error: "Could not update user." });
@@ -241,44 +284,49 @@ function deleteBlockers(user) {
   return blockers;
 }
 
+// Deletes the account only if there's nothing to lose (empty profile, no attempts,
+// verifications, jobs, applications or feedback). Returns { notFound } | { blockers }
+// | { deleted }. Everything is checked in the same transaction as the delete, rather
+// than waiting for a database error. Shared by the admin "Delete user" action and the
+// expired-data cleanup (abandoned unverified sign-ups).
+function deleteUserIfNothingToLose(id) {
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id },
+      select: {
+        candidateProfile: {
+          select: {
+            ...Object.fromEntries(Object.keys(CANDIDATE_CONTENT_FIELDS).map((f) => [f, true])),
+            targetCareerRoleId: true,
+            _count: { select: { projects: true, certifications: true } },
+          },
+        },
+        recruiterProfile: {
+          select: Object.fromEntries(Object.keys(RECRUITER_CONTENT_FIELDS).map((f) => [f, true])),
+        },
+        _count: { select: { attempts: true, skillVerifications: true, postedJobs: true, applications: true, feedback: true } },
+      },
+    });
+    if (!user) return { notFound: true };
+    // Applications other candidates sent to this recruiter's jobs.
+    user.applicationsToTheirJobs = user._count.postedJobs
+      ? await tx.application.count({ where: { job: { recruiterId: id } } })
+      : 0;
+
+    const blockers = deleteBlockers(user);
+    if (blockers.length > 0) return { blockers };
+
+    // Nothing to lose: remove the empty profile with the account.
+    await tx.candidateProfile.deleteMany({ where: { userId: id } });
+    await tx.recruiterProfile.deleteMany({ where: { userId: id } });
+    await tx.user.delete({ where: { id } });
+    return { deleted: true };
+  });
+}
+
 async function deleteUser(req, res) {
   try {
-    const { id } = req.params;
-
-    // Check everything that references the user explicitly, in the same
-    // transaction as the delete, rather than waiting for a database error.
-    const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { id },
-        select: {
-          candidateProfile: {
-            select: {
-              ...Object.fromEntries(Object.keys(CANDIDATE_CONTENT_FIELDS).map((f) => [f, true])),
-              targetCareerRoleId: true,
-              _count: { select: { projects: true, certifications: true } },
-            },
-          },
-          recruiterProfile: {
-            select: Object.fromEntries(Object.keys(RECRUITER_CONTENT_FIELDS).map((f) => [f, true])),
-          },
-          _count: { select: { attempts: true, skillVerifications: true, postedJobs: true, applications: true, feedback: true } },
-        },
-      });
-      if (!user) return { notFound: true };
-      // Applications other candidates sent to this recruiter's jobs.
-      user.applicationsToTheirJobs = user._count.postedJobs
-        ? await tx.application.count({ where: { job: { recruiterId: id } } })
-        : 0;
-
-      const blockers = deleteBlockers(user);
-      if (blockers.length > 0) return { blockers };
-
-      // Nothing to lose: remove the empty profile with the account.
-      await tx.candidateProfile.deleteMany({ where: { userId: id } });
-      await tx.recruiterProfile.deleteMany({ where: { userId: id } });
-      await tx.user.delete({ where: { id } });
-      return { deleted: true };
-    });
+    const result = await deleteUserIfNothingToLose(req.params.id);
 
     if (result.notFound) {
       return res.status(404).json({ error: "User not found." });
@@ -497,6 +545,7 @@ async function updateMyAdminProfile(req, res) {
 }
 
 module.exports = {
+  deleteUserIfNothingToLose,
   getMyAdminProfile,
   updateMyAdminProfile,
   getAllUsers,

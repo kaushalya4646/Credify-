@@ -264,6 +264,10 @@ export default function AdminUsersPage() {
         prev.map((u) => (u.id === editingUser.id ? { ...u, ...updated } : u))
       );
       setEditingUser(null);
+      // A changed email has to be verified again; say whether the link went out.
+      if (updated.message) {
+        setMessage({ kind: updated.verificationEmailSent === false ? "error" : "success", text: updated.message });
+      }
     } catch (err) {
       setFormError(err.message || "Could not save changes for this user.");
     }
@@ -463,7 +467,8 @@ export default function AdminUsersPage() {
                       <th className="pb-2 font-semibold">Email</th>
                       <th className="pb-2 font-semibold">Account type</th>
                       <th className="pb-2 font-semibold">Career role</th>
-                      <th className="pb-2 font-semibold">Verification</th>
+                      <th className="pb-2 font-semibold">Email status</th>
+                      <th className="pb-2 font-semibold">Skills</th>
                       <th className="pb-2 font-semibold">Status</th>
                       <th className="pb-2 font-semibold">Registered</th>
                       <th className="pb-2 font-semibold">Actions</th>
@@ -481,6 +486,18 @@ export default function AdminUsersPage() {
                         <td className="text-slate-600">{u.email}</td>
                         <td className="text-slate-900">{roleLabel(u.role)}</td>
                         <td className="text-slate-600">{u.careerRole || "—"}</td>
+                        <td>
+                          <span
+                            data-testid="email-status"
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              u.emailVerified
+                                ? "bg-green-50 text-green-700"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
+                            {u.emailVerified ? "✓ Verified" : "Unverified"}
+                          </span>
+                        </td>
                         <td>
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -561,7 +578,7 @@ export default function AdminUsersPage() {
                     {filteredUsers.length === 0 && (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={9}
                           className="py-8 text-center text-sm text-slate-500"
                         >
                           No users match these filters.
@@ -624,7 +641,19 @@ export default function AdminUsersPage() {
                 </span>
               </div>
               <div>
-                <p className="text-xs text-slate-500 mb-1">Verification</p>
+                <p className="text-xs text-slate-500 mb-1">Email address</p>
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    viewingUser.emailVerified
+                      ? "bg-green-50 text-green-700"
+                      : "bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {viewingUser.emailVerified ? "✓ Verified" : "Unverified"}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 mb-1">Skills</p>
                 <span
                   className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${
                     viewingUser.verified
@@ -684,6 +713,13 @@ export default function AdminUsersPage() {
                 }
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
               />
+              {editingUser.email.trim().toLowerCase() !==
+                (users.find((u) => u.id === editingUser.id)?.email || "").toLowerCase() && (
+                <p data-testid="email-change-note" className="mt-1.5 text-xs text-amber-700">
+                  The new address will need to be verified: we&rsquo;ll email a link to it, and{" "}
+                  {editingUser.id === currentUser?.id ? "you" : "they"} won&rsquo;t be able to log in until it&rsquo;s confirmed.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">

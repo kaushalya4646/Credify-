@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import SampleProfileCard from '../components/SampleProfileCard'
+import VerifyEmailPanel from '../components/VerifyEmailPanel'
 import { api, LOGIN_NOTICE_KEY } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { PENDING_2FA_KEY } from './TwoFactorVerificationPage'
@@ -25,6 +26,8 @@ export default function LoginPage() {
     }
   })
   const [submitting, setSubmitting] = useState(false)
+  // Sign-in refused because the email isn't verified: { email, pendingToken }.
+  const [unverified, setUnverified] = useState(null)
 
   const navigate = useNavigate()
   const { login } = useAuth()
@@ -44,6 +47,7 @@ export default function LoginPage() {
 
     setErrors(next)
     setSubmitError('')
+    setUnverified(null)
     if (Object.keys(next).length > 0) return
 
     setSubmitting(true)
@@ -67,7 +71,11 @@ export default function LoginPage() {
       else if (result.user.role === 'RECRUITER') navigate('/recruiter/dashboard')
       else if (result.user.role === 'ADMIN') navigate('/admin/dashboard')
     } catch (err) {
-      setSubmitError(err.message)
+      if (err.code === 'EMAIL_NOT_VERIFIED' && err.data?.pendingToken) {
+        setUnverified({ email: err.data.email, pendingToken: err.data.pendingToken })
+      } else {
+        setSubmitError(err.message)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -118,6 +126,25 @@ export default function LoginPage() {
           {submitError && (
             <div className="mt-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
               {submitError}
+            </div>
+          )}
+
+          {unverified && (
+            <div data-testid="login-unverified" className="mt-4 space-y-3">
+              <div role="alert" className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">
+                <p className="font-semibold">Please verify your email address first.</p>
+                <p className="mt-1">
+                  We sent a verification link to <span className="font-semibold">{unverified.email}</span>. Open it, then log in again.
+                </p>
+              </div>
+              <VerifyEmailPanel
+                email={unverified.email}
+                pendingToken={unverified.pendingToken}
+                onEmailChange={(email) => {
+                  setUnverified((u) => ({ ...u, email }))
+                  setForm((f) => ({ ...f, email }))
+                }}
+              />
             </div>
           )}
 

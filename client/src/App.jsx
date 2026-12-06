@@ -30,6 +30,7 @@ import AdminSystemSettingsPage from './pages/AdminSystemSettingsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 import TwoFactorVerificationPage from './pages/TwoFactorVerificationPage'
 import CareerRoleDetailsPage from './pages/CareerRoleDetailsPage'
 import AssessmentInstructionsPage from './pages/AssessmentInstructionsPage'
@@ -97,6 +98,7 @@ export default function App() {
 
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/login/verify" element={<TwoFactorVerificationPage />} />
 
       <Route path="/candidate/career-role/:id" element={<ProtectedRoute role="CANDIDATE"><CareerRoleDetailsPage /></ProtectedRoute>} />

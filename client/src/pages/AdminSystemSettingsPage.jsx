@@ -633,7 +633,7 @@ export default function AdminSystemSettingsPage() {
                   {cleaning ? "Cleaning up…" : "Clean up expired data"}
                 </button>
                 <p className="mt-2 text-xs text-slate-500">
-                  Removes expired or already-used password reset codes, two-factor codes and password change codes. Nothing else is affected.
+                  Removes expired or already-used password reset codes, two-factor codes, password change codes and email verification links. Also deletes sign-ups that never verified their email once their last link has been expired for 7 days, unless they've added profile details or have any activity. Nothing else is affected.
                 </p>
                 {cleanupMessage && (
                   <p
@@ -652,17 +652,28 @@ export default function AdminSystemSettingsPage() {
   );
 }
 
-// { expiredPasswordResetTokens: 4, expiredTwoFactorCodes: 2, expiredPasswordChangeCodes: 1 } ->
-// "Removed 4 expired password reset tokens, 2 expired two-factor codes and 1 expired password
-// change code." Types with a zero count aren't mentioned.
-function describeCleanup({ expiredPasswordResetTokens: tokens = 0, expiredTwoFactorCodes: codes = 0, expiredPasswordChangeCodes: changeCodes = 0 }) {
+// { expiredPasswordResetTokens: 4, expiredTwoFactorCodes: 2, removedUnverifiedAccounts: 1, ... } ->
+// "Removed 4 expired password reset tokens, 2 expired two-factor codes and 1 unverified account
+// that was never activated." Types with a zero count aren't mentioned. Abandoned sign-ups that
+// were kept (they have profile details or activity) are mentioned after.
+function describeCleanup({
+  expiredPasswordResetTokens: tokens = 0,
+  expiredTwoFactorCodes: codes = 0,
+  expiredPasswordChangeCodes: changeCodes = 0,
+  expiredEmailVerificationTokens: verificationLinks = 0,
+  removedUnverifiedAccounts: removed = 0,
+  keptUnverifiedAccounts: kept = 0,
+}) {
   const parts = [];
   if (tokens > 0) parts.push(`${tokens} expired password reset token${tokens === 1 ? "" : "s"}`);
   if (codes > 0) parts.push(`${codes} expired two-factor code${codes === 1 ? "" : "s"}`);
   if (changeCodes > 0) parts.push(`${changeCodes} expired password change code${changeCodes === 1 ? "" : "s"}`);
-  if (parts.length === 0) return "Nothing to clean up right now.";
+  if (verificationLinks > 0) parts.push(`${verificationLinks} expired email verification link${verificationLinks === 1 ? "" : "s"}`);
+  if (removed > 0) parts.push(`${removed} unverified account${removed === 1 ? " that was" : "s that were"} never activated`);
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Removed ${list}.`;
+  const summary = parts.length === 0 ? "Nothing to clean up right now." : `Removed ${list}.`;
+  if (kept === 0) return summary;
+  return `${summary} Kept ${kept} unverified account${kept === 1 ? "" : "s"} with profile details or activity.`;
 }
 
 // "Never" or a number of days/weeks/months/years.
