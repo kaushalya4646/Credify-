@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import { PLATFORM_STATS as stats } from '../content/platformStats'
+import chamaraPhoto from '../assets/chamara_madusanka.png'
 
 const skills = [
   { name: 'Algorithms & System Design', rank: 'Top 3%' },
@@ -48,7 +49,11 @@ export default function Hero() {
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-sm">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-primary" />
+              <img
+                src={chamaraPhoto}
+                alt="Profile photo of Chamara Madusanka"
+                className="h-12 w-12 shrink-0 rounded-full object-cover"
+              />
               <div>
                 <p className="font-semibold text-slate-900">Chamara Madusanka</p>
                 <p className="text-xs text-slate-600">Full-stack Developer</p>
