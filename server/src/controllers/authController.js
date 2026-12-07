@@ -4,6 +4,7 @@ const prisma = require("../lib/prisma");
 const jwt = require("jsonwebtoken");
 const { getSettings } = require("../lib/settings");
 const { sendMail, isEmailConfigured } = require("../lib/mailer");
+const { normalizeEmail } = require("../lib/emailAddress");
 
 const SIGNUP_ROLES = ["CANDIDATE", "RECRUITER"];
 
@@ -31,7 +32,9 @@ async function register(req, res) {
       return res.status(403).json({ error: "Recruiter registration is currently closed." });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    // Stored in lower case, so an address that differs only by letter case counts as taken.
+    const normalizedEmail = normalizeEmail(email);
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(409).json({ error: "An account with this email already exists." });
     }
@@ -40,7 +43,7 @@ async function register(req, res) {
 
     const user = await prisma.user.create({
       data: {
-        email,
+        email: normalizedEmail,
         passwordHash,
         name,
         role,
@@ -75,6 +78,8 @@ async function register(req, res) {
         : `Your account was created, but we couldn't send the verification email to ${user.email}. Check the address and send it again.`,
     });
   } catch (err) {
+    // Someone registered the same address at the same moment.
+    if (err.code === "P2002") return res.status(409).json({ error: "An account with this email already exists." });
     console.error(err);
     res.status(500).json({ error: "Something went wrong during registration." });
   }
@@ -88,7 +93,8 @@ async function login(req, res) {
       return res.status(400).json({ error: "Email and password are required." });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    // Emails are stored in lower case, so any letter case the person types matches.
+    const user = await prisma.user.findUnique({ where: { email: normalizeEmail(email) } });
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
@@ -842,8 +848,8 @@ async function resendVerification(req, res) {
       return res.status(400).json({ error: "Your email address is already verified. You can log in.", code: "ALREADY_VERIFIED" });
     }
 
-    const requested = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-    const changing = requested !== "" && requested.toLowerCase() !== user.email.toLowerCase();
+    const requested = normalizeEmail(req.body?.email);
+    const changing = requested !== "" && requested !== user.email.toLowerCase();
     if (changing) {
       if (!EMAIL_PATTERN.test(requested)) return res.status(400).json({ error: "Enter a valid email address." });
       const taken = await prisma.user.findFirst({

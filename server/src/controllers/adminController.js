@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcrypt");
 const { sendMail } = require("../lib/mailer");
 const { createPasswordReset, createEmailVerification } = require("./authController");
+const { normalizeEmail } = require("../lib/emailAddress");
 
 async function getAllUsers(req, res) {
   try {
@@ -98,7 +99,7 @@ async function updateUser(req, res) {
     // letter case only is the same mailbox, so it doesn't count.
     let emailChanged = false;
     if (email !== undefined) {
-      const newEmail = typeof email === "string" ? email.trim() : "";
+      const newEmail = normalizeEmail(email);
       if (!EMAIL_PATTERN.test(newEmail)) {
         return res.status(400).json({ error: "Enter a valid email address." });
       }
@@ -154,7 +155,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function createAdminUser(req, res) {
   try {
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-    const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+    const email = normalizeEmail(req.body?.email);
     if (!name) return res.status(400).json({ error: "Enter the new admin's name." });
     if (name.length > 100) return res.status(400).json({ error: "Name can be at most 100 characters." });
     if (!email) return res.status(400).json({ error: "Enter the new admin's email." });

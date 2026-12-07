@@ -9,6 +9,7 @@
 require("dotenv").config();
 const bcrypt = require("bcrypt");
 const prisma = require("../src/lib/prisma");
+const { normalizeEmail } = require("../src/lib/emailAddress");
 
 const MIN_PASSWORD_LENGTH = 8; // same rule as changing/resetting a password
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -20,7 +21,7 @@ async function main() {
     return;
   }
 
-  const email = (process.env.ADMIN_EMAIL || "").trim();
+  const email = normalizeEmail(process.env.ADMIN_EMAIL);
   const password = process.env.ADMIN_PASSWORD || "";
   if (!email || !password) {
     console.error("Set ADMIN_EMAIL and ADMIN_PASSWORD (in the environment or .env) first.");
