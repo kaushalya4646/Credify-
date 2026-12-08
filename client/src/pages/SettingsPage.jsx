@@ -1,83 +1,28 @@
 // src/pages/SettingsPage.jsx
-import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
-import { useAuth } from "../context/AuthContext";
 import TwoFactorToggle from "../components/TwoFactorToggle";
 import HomeLink from "../components/HomeLink";
+import {
+  NOTIFICATION_SETTINGS,
+  AppearanceSelector,
+  NotificationPreferences,
+  usePersonalSettings,
+} from "../components/PersonalPreferences";
 
-const NOTIFICATION_SETTINGS = [
-  ["emailNotifications", "Email notifications", "Updates about your account sent to your email."],
-  ["pushNotifications", "Push notifications", "Browser or app notifications for important updates."],
-  ["assessmentReminders", "Assessment reminders", "Reminders about upcoming or incomplete assessments."],
-  ["marketingEmails", "Marketing emails", "News, tips and product updates from Credify."],
-];
-const THEME_HINTS = { light: "Always light", dark: "Always dark", system: "Follows your device" };
-
-function Toggle({ on, onToggle, label }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onToggle}
-      className={`w-10 h-5.5 rounded-full relative transition-colors ${on ? "bg-green-600" : "bg-slate-300"}`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white transition-transform ${on ? "translate-x-4.5" : "translate-x-0"}`}
-      />
-    </button>
-  );
-}
-
+// Personal settings for any signed-in user (admins also have /admin/my-settings,
+// inside their workspace, with the preferences that apply to them).
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { updateUser } = useAuth();
-
-  const [form, setForm] = useState(null); // { name, email, theme, ...notification flags }
-  const [loadError, setLoadError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [savedMessage, setSavedMessage] = useState("");
-
-  useEffect(() => {
-    api
-      .get("/api/users/me/settings")
-      .then(setForm)
-      .catch((err) => setLoadError(err.message || "Could not load your settings."));
-  }, []);
-
-  function update(field, value) {
-    setError("");
-    setSavedMessage("");
-    setForm((f) => ({ ...f, [field]: value }));
-  }
+  const { form, setForm, loadError, saving, error, setError, savedMessage, setSavedMessage, update, save } =
+    usePersonalSettings();
 
   async function handleSave(e) {
     e.preventDefault();
     setError("");
     setSavedMessage("");
     if (!form.name.trim()) return setError("Full name can't be empty.");
-
-    setSaving(true);
-    try {
-      const saved = await api.put("/api/users/me/settings", {
-        name: form.name,
-        theme: form.theme,
-        ...Object.fromEntries(NOTIFICATION_SETTINGS.map(([key]) => [key, form[key]])),
-      });
-      setForm(saved);
-      // Every page's header name and the app-wide theme update straight away.
-      updateUser({ name: saved.name, theme: saved.theme });
-    } catch (err) {
-      setSaving(false);
-      return setError(err.message || "Could not save your settings.");
-    }
-
-    setSaving(false);
-    setSavedMessage("Settings saved.");
+    await save(["name", "theme", ...NOTIFICATION_SETTINGS.map(([key]) => key)]);
   }
 
   const inputClass = "w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm";
@@ -159,41 +104,9 @@ export default function SettingsPage() {
                 <p className="text-xs text-slate-500">Saved as soon as you switch it; you don't need to press Save changes.</p>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <h3 className="font-medium text-slate-900">Notifications</h3>
-                {NOTIFICATION_SETTINGS.map(([key, label, description], i) => (
-                  <div key={key} className={`flex items-center justify-between ${i > 0 ? "border-t border-slate-100 pt-4" : ""}`}>
-                    <div>
-                      <p className="text-sm font-medium text-slate-900">{label}</p>
-                      <p className="text-xs text-slate-500">{description}</p>
-                    </div>
-                    <Toggle on={form[key]} onToggle={() => update(key, !form[key])} label={label} />
-                  </div>
-                ))}
-              </div>
+              <NotificationPreferences form={form} onChange={update} />
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <h3 className="font-medium text-slate-900">Appearance</h3>
-                <div className="flex gap-3">
-                  {["light", "dark", "system"].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={form.theme === t}
-                      onClick={() => update("theme", t)}
-                      className={`flex-1 py-2.5 rounded-xl border text-sm font-medium ${
-                        form.theme === t
-                          ? "border-primary bg-blue-50 text-primary"
-                          : "border-slate-300 text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      <span className="block capitalize">{t}</span>
-                      <span className="block text-[11px] font-normal opacity-75">{THEME_HINTS[t]}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-slate-500">Applies to every page once you save.</p>
-              </div>
+              <AppearanceSelector value={form.theme} onChange={(t) => update("theme", t)} />
 
               <div className="flex gap-3">
                 <button

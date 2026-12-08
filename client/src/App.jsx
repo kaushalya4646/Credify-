@@ -64,6 +64,7 @@ import AdminAboutUsManagePage from './pages/AdminAboutUsManagePage'
 import AdminFeedbackPage from './pages/AdminFeedbackPage'
 import AdminMarketingSubmissionsPage from './pages/AdminMarketingSubmissionsPage'
 import AdminProfilePage from './pages/AdminProfilePage'
+import AdminMySettingsPage from './pages/AdminMySettingsPage'
 
 export default function App() {
   return (
@@ -97,6 +98,7 @@ export default function App() {
       <Route path="/admin/assessments" element={<ProtectedRoute role="ADMIN"><AdminAssessmentsPage /></ProtectedRoute>} />
       <Route path="/admin/reports" element={<ProtectedRoute role="ADMIN"><AdminReportsPage /></ProtectedRoute>} />
       <Route path="/admin/settings" element={<ProtectedRoute role="ADMIN"><AdminSystemSettingsPage /></ProtectedRoute>} />
+      <Route path="/admin/my-settings" element={<ProtectedRoute role="ADMIN"><AdminMySettingsPage /></ProtectedRoute>} />
 
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />

@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import TwoFactorToggle from "../components/TwoFactorToggle";
 import HomeLink from "../components/HomeLink";
+import AdminAccountNav from "../components/AdminAccountNav";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -64,6 +65,7 @@ function AdminSidebar() {
           );
         })}
       </nav>
+      <AdminAccountNav />
     </aside>
   );
 }
@@ -304,10 +306,10 @@ export default function AdminProfilePage() {
                     My Profile
                   </Link>
                   <Link
-                    to="/admin/settings"
+                    to="/admin/my-settings"
                     className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
                   >
-                    Settings
+                    My Settings
                   </Link>
                   <div className="my-1 border-t border-gray-100" />
                   <LogoutLink className="block w-full text-left px-4 py-2 text-sm font-medium text-red-600 hover:bg-gray-50" />

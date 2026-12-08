@@ -10,6 +10,7 @@ import { useMaintenanceStatus } from "../hooks/useMaintenanceStatus";
 import { DELAY_UNITS, delayError, formatCountdown, formatStartTime } from "../utils/maintenance";
 import MaintenanceEstimateControls from "../components/MaintenanceEstimateControls";
 import HomeLink from "../components/HomeLink";
+import AdminAccountNav from "../components/AdminAccountNav";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -66,6 +67,7 @@ function AdminSidebar() {
           );
         })}
       </nav>
+      <AdminAccountNav />
     </aside>
   );
 }
@@ -425,7 +427,7 @@ export default function AdminSystemSettingsPage() {
               {openMenu === "profile" && (
                 <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-xl border border-gray-200 bg-white py-2 shadow-lg">
                   <Link to="/admin/profile" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">My Profile</Link>
-                  <Link to="/admin/settings" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Settings</Link>
+                  <Link to="/admin/my-settings" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">My Settings</Link>
                   <div className="my-1 border-t border-gray-100" />
                   <LogoutLink className="block w-full text-left px-4 py-2 text-sm font-medium text-red-600 hover:bg-gray-50" />
                 </div>
