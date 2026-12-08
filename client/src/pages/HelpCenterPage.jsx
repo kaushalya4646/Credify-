@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import HomeLink from "../components/HomeLink";
 
 // Built-in icons for the original Help Center categories, by title. A category
 // given an emoji on the admin page shows that instead.
@@ -178,7 +179,7 @@ export default function HelpCenterPage() {
           </svg>
           Back
         </button>
-        <Link to="/" className="flex items-center gap-2">
+        <HomeLink className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
             <svg
               width="18"
@@ -194,7 +195,7 @@ export default function HelpCenterPage() {
             </svg>
           </div>
           <span className="text-xl font-bold text-primary">Credify</span>
-        </Link>
+        </HomeLink>
       </header>
 
       <main className="max-w-3xl mx-auto px-6 py-12 space-y-10">

@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
 import HeaderMenus from "../components/HeaderMenus";
 import { api } from "../api/client";
+import HomeLink from "../components/HomeLink";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -263,9 +264,9 @@ export default function BrowseJobsPage() {
   return (
     <div className="flex min-h-screen bg-[#F5F7FB]">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-gray-200 bg-white px-4 py-6 lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:flex lg:overflow-y-auto">
-        <Link to="/" className="flex items-center gap-2 px-2">
+        <HomeLink className="flex items-center gap-2 px-2">
           <span className="text-xl font-bold tracking-tight text-primary">Credify</span>
-        </Link>
+        </HomeLink>
         <p className="mb-2 mt-6 px-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
           Candidate workspace
         </p>

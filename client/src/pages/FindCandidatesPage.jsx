@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 import SaveCandidateButton from "../components/SaveCandidateButton";
+import HomeLink from "../components/HomeLink";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -22,7 +23,7 @@ function RecruiterSidebar() {
   const location = useLocation();
   return (
     <aside className="fixed left-0 top-0 h-screen w-60 bg-white border-r border-slate-200 flex flex-col">
-      <div className="px-6 pt-8 pb-6 flex items-center gap-3">
+      <HomeLink className="px-6 pt-8 pb-6 flex items-center gap-3">
         <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
           <svg
             width="18"
@@ -38,7 +39,7 @@ function RecruiterSidebar() {
           </svg>
         </div>
         <span className="text-2xl font-bold text-primary">Credify</span>
-      </div>
+      </HomeLink>
       <p className="px-6 text-[11px] tracking-wide text-slate-500">
         RECRUITER WORKSPACE
       </p>

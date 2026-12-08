@@ -6,6 +6,7 @@ import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
+import HomeLink from "../components/HomeLink";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -24,7 +25,7 @@ function AdminSidebar() {
   const location = useLocation();
   return (
     <aside className="lg:fixed lg:left-0 lg:top-0 lg:h-screen lg:flex lg:overflow-y-auto w-60 bg-white border-r border-slate-200 flex flex-col">
-      <div className="px-6 pt-8 pb-6 flex items-center gap-3">
+      <HomeLink className="px-6 pt-8 pb-6 flex items-center gap-3">
         <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
           <svg
             width="18"
@@ -40,7 +41,7 @@ function AdminSidebar() {
           </svg>
         </div>
         <span className="text-2xl font-bold text-primary">Credify</span>
-      </div>
+      </HomeLink>
       <p className="px-6 text-[11px] tracking-wide text-slate-500">
         ADMIN WORKSPACE
       </p>

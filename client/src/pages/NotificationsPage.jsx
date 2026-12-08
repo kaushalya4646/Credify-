@@ -1,8 +1,9 @@
 // src/pages/NotificationsPage.jsx
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { timeAgo } from "../components/NotificationsMenu";
+import HomeLink from "../components/HomeLink";
 
 // Every notification for the signed-in user (any role), newest first.
 export default function NotificationsPage() {
@@ -52,7 +53,7 @@ export default function NotificationsPage() {
           </svg>
           Back
         </button>
-        <Link to="/" className="flex items-center gap-2">
+        <HomeLink className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round">
               <path d="M12 3l7 3v6c0 5-3 8-7 10-4-2-7-5-7-10V6z" />
@@ -60,7 +61,7 @@ export default function NotificationsPage() {
             </svg>
           </div>
           <span className="text-xl font-bold text-primary">Credify</span>
-        </Link>
+        </HomeLink>
       </header>
 
       <main className="max-w-2xl mx-auto px-6 py-12">
