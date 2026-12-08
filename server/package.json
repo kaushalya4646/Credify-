@@ -8,7 +8,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "seed:content": "node prisma/seed-content.js",
     "seed:demo": "node prisma/seed-demo.js",
-    "create-admin": "node prisma/create-admin.js"
+    "create-admin": "node prisma/create-admin.js",
+    "test:e2e": "node tests/e2e/run-all.js"
   },
   "repository": {
     "type": "git",

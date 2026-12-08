@@ -15,7 +15,11 @@ Browser tests that drive the real app in headless Chrome and check the database 
    cd server && EMAIL_DISABLED=true npm run dev
    cd client && npm run dev
    ```
-3. From `server/`:
+3. From `server/`, run every suite (exits with 1 if any check fails):
+   ```sh
+   npm run test:e2e
+   ```
+   or one at a time:
    ```sh
    node tests/e2e/personal-settings.test.js
    node tests/e2e/system-settings.test.js

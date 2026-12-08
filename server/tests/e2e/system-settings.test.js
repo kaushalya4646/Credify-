@@ -263,6 +263,6 @@ const login = (email) => call("POST", "/auth/login", null, { email, password: "t
     console.log(`\ncleanup -> users ${await prisma.user.count()}, skills ${await prisma.skill.count()}, assessments ${await prisma.assessment.count()}, attempts ${await prisma.assessmentAttempt.count()}, verifications ${await prisma.skillVerification.count()}`);
     console.log("final settings:", JSON.stringify({ allowRegistration: fin.allowRegistration, allowRecruiterRegistration: fin.allowRecruiterRegistration, platformDisabled: fin.platformDisabled, maxAttempts: fin.maxAttempts, randomizeQuestions: fin.randomizeQuestions, candidateMatching: fin.candidateMatching, skillRecommendations: fin.skillRecommendations, sessionTimeoutMinutes: fin.sessionTimeoutMinutes, defaultPassingScore: fin.defaultPassingScore, maxAssessmentDurationMinutes: fin.maxAssessmentDurationMinutes, verificationExpiryDays: fin.verificationExpiryDays, platformDescription: fin.platformDescription }));
     console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
-    process.exit();
+    process.exit(results.length && results.every(Boolean) ? 0 : 1);
   }
 })().catch((e) => { console.error(e); process.exit(1); });

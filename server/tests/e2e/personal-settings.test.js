@@ -157,6 +157,6 @@ const DARK_CARD = "rgb(17, 24, 39)", WHITE = "rgb(255, 255, 255)";
     }
     const after = await Promise.all(ROLES.map(async (r) => { const u = await prisma.user.findUnique({ where: { email: r.email } }); return `${u.name}/${u.theme}/${FLAGS.map((f) => (u[f] ? 1 : 0)).join("")}/login ${(await login(r.email))[0]}`; }));
     console.log(`\ncleanup -> ${after.join(" | ")}`);
-    console.log(`${results.filter(Boolean).length}/${results.length} checks passed`); process.exit();
+    console.log(`${results.filter(Boolean).length}/${results.length} checks passed`); process.exit(results.length && results.every(Boolean) ? 0 : 1);
   }
 })();
