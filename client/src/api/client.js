@@ -8,6 +8,14 @@ function getToken() {
 export const LOGIN_NOTICE_KEY = "credify_login_notice";
 let forcedLogout = false;
 
+// Whether this tab thinks it's signed in (kept up to date by AuthContext). The
+// token itself lives in localStorage, which every tab shares, so another tab can
+// remove it while this one still shows a signed-in page.
+let sessionActive = false;
+export function setSessionActive(active) {
+  sessionActive = active;
+}
+
 // The account was suspended (or the platform put into maintenance) while
 // signed in: clear the session and send the user to the login page with an
 // explanation. Pages load several requests at once, so only the first acts.
@@ -62,6 +70,16 @@ function failRequest(data, token, status) {
   }
   if (token && data && data.code === "EMAIL_NOT_VERIFIED") {
     forceLogout("Please verify your email address. Log in to get a new verification email.");
+  }
+  // No usable session behind a signed-in page (it expired, or was ended in
+  // another tab): sign out rather than let every action fail with this error.
+  // Anonymous visitors (no token, not signed in) only get the message.
+  if (data && data.code === "SESSION_INVALID" && (token || sessionActive)) {
+    forceLogout(
+      token
+        ? "Your session has expired. Please log in again."
+        : "You were signed out in another tab. Please log in again."
+    );
   }
   const error = new Error(message);
   error.status = status;

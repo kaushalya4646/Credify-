@@ -2,13 +2,18 @@ const jwt = require("jsonwebtoken");
 const prisma = require("../lib/prisma");
 const { getSettings } = require("../lib/settings");
 
+// The request has no usable session (missing, expired or for a deleted account).
+// The client signs the user out on this code instead of leaving them on a page
+// where every action fails.
+const SESSION_INVALID = "SESSION_INVALID";
+
 // Verifies the token, then checks the account still exists and isn't suspended,
 // so suspending a user also cuts off tokens they were issued before.
 async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "No token provided." });
+    return res.status(401).json({ error: "No token provided.", code: SESSION_INVALID });
   }
 
   const token = authHeader.split(" ")[1];
@@ -17,12 +22,12 @@ async function requireAuth(req, res, next) {
   try {
     decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch (err) {
-    return res.status(401).json({ error: "Invalid or expired token." });
+    return res.status(401).json({ error: "Invalid or expired token.", code: SESSION_INVALID });
   }
   // Special-purpose tokens (e.g. "pending-2fa" during a two-factor sign-in)
   // are not sessions.
   if (decoded.purpose) {
-    return res.status(401).json({ error: "Invalid or expired token." });
+    return res.status(401).json({ error: "Invalid or expired token.", code: SESSION_INVALID });
   }
 
   try {
@@ -31,7 +36,7 @@ async function requireAuth(req, res, next) {
       select: { isActive: true, emailVerified: true },
     });
     if (!user) {
-      return res.status(401).json({ error: "This account no longer exists." });
+      return res.status(401).json({ error: "This account no longer exists.", code: SESSION_INVALID });
     }
     if (!user.isActive) {
       return res.status(403).json({ error: "This account has been suspended. Contact an administrator.", code: "ACCOUNT_SUSPENDED" });

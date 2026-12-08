@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import SampleProfileCard from '../components/SampleProfileCard'
 import VerifyEmailPanel from '../components/VerifyEmailPanel'
@@ -16,15 +16,21 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState({})
   // A forced logout (e.g. suspended account) leaves a one-time notice to show here.
+  // Read here, removed in the effect below: React may run this initializer twice.
   const [submitError, setSubmitError] = useState(() => {
     try {
-      const notice = sessionStorage.getItem(LOGIN_NOTICE_KEY) || ''
-      sessionStorage.removeItem(LOGIN_NOTICE_KEY)
-      return notice
+      return sessionStorage.getItem(LOGIN_NOTICE_KEY) || ''
     } catch {
       return ''
     }
   })
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(LOGIN_NOTICE_KEY)
+    } catch {
+      // storage unavailable: nothing was saved
+    }
+  }, [])
   const [submitting, setSubmitting] = useState(false)
   // Sign-in refused because the email isn't verified: { email, pendingToken }.
   const [unverified, setUnverified] = useState(null)

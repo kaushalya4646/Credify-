@@ -1,11 +1,47 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { api } from "../api/client";
+import { api, setSessionActive } from "../api/client";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Why this tab's session ended without the user logging out here (shown on the
+  // login page), e.g. "You were signed out in another tab."
+  const [endedReason, setEndedReason] = useState(null);
+
+  useEffect(() => {
+    setSessionActive(!!user);
+  }, [user]);
+
+  // The session lives in localStorage, shared by every tab of the site. When
+  // another tab logs out or signs in as someone else, follow it here too;
+  // otherwise this tab keeps showing the old account while its requests go out
+  // with no token (or another account's token).
+  useEffect(() => {
+    function onStorage(e) {
+      if (e.storageArea !== localStorage) return;
+      // Both keys: other tabs receive the two writes of a login or logout one at a
+      // time, so react to each and act on whatever both say now. null: storage cleared.
+      if (e.key !== null && e.key !== "credify_token" && e.key !== "credify_user") return;
+      const token = localStorage.getItem("credify_token");
+      let stored = null;
+      try {
+        stored = JSON.parse(localStorage.getItem("credify_user") || "null");
+      } catch {
+        // unreadable copy: treated as signed out below
+      }
+      if (token && stored) {
+        setEndedReason(null);
+        setUser(stored);
+      } else {
+        setEndedReason("You were signed out in another tab. Please log in again.");
+        setUser(null);
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("credify_token");
@@ -35,6 +71,7 @@ export function AuthProvider({ children }) {
   function login(data) {
     localStorage.setItem("credify_token", data.token);
     localStorage.setItem("credify_user", JSON.stringify(data.user));
+    setEndedReason(null);
     setUser(data.user);
   }
 
@@ -53,11 +90,12 @@ export function AuthProvider({ children }) {
   function logout() {
     localStorage.removeItem("credify_token");
     localStorage.removeItem("credify_user");
+    setEndedReason(null);
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading, updateUser }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, updateUser, endedReason }}>
       {children}
     </AuthContext.Provider>
   );
