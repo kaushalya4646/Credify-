@@ -357,7 +357,7 @@ export default function CareerRolePage() {
                       {icons.map((ic, idx) => (
                         <span
                           key={idx}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-base"
+                          className="icon-tile flex h-9 w-9 items-center justify-center rounded-lg text-base"
                           style={{ backgroundColor: ic.bg, color: ic.fg }}
                         >
                           {ic.glyph}

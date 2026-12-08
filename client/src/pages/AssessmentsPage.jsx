@@ -387,7 +387,7 @@ export default function AssessmentsPage() {
               >
                 <div className="flex items-start gap-3">
                   <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xl"
+                    className="icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xl"
                     style={{ backgroundColor: a.icon.bg, color: a.icon.fg }}
                   >
                     {a.icon.glyph}
