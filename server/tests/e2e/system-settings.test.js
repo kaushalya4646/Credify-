@@ -256,6 +256,8 @@ const login = (email) => call("POST", "/auth/login", null, { email, password: "t
     await prisma.assessment.deleteMany({ where: { id: { in: aIds } } });
     await prisma.skillVerification.deleteMany({ where: { skillId: { in: created.skills } } });
     await prisma.skill.deleteMany({ where: { id: { in: created.skills } } });
+    // Passing the "[reg]" assessment notifies the candidate that the skill was verified.
+    await prisma.notification.deleteMany({ where: { title: { contains: TAG } } });
     await prisma.candidateProfile.deleteMany({ where: { userId: { in: created.users } } });
     await prisma.recruiterProfile.deleteMany({ where: { userId: { in: created.users } } });
     await prisma.user.deleteMany({ where: { id: { in: created.users } } });
