@@ -9,10 +9,10 @@ Browser tests that drive the real app in headless Chrome and check the database 
 
 ## Running
 
-1. Use a **local** database with the seeded test accounts (`candidate@test.com`, `recruiter@test.com`, `admin@test.com`, password `test1234`). The suites refuse to run if `DATABASE_URL` isn't on localhost.
-2. Start the backend with email off, and the frontend:
+1. Use a **local** database containing the test accounts `candidate@test.com`, `recruiter@test.com` and `admin@test.com`, all with password `test1234`. No script creates them; see the API testing section of the main README. The suites refuse to run if `DATABASE_URL` isn't on localhost.
+2. Set `EMAIL_DISABLED="true"` in `server/.env`, then start the backend and the frontend, each in its own terminal:
    ```sh
-   cd server && EMAIL_DISABLED=true npm run dev
+   cd server && npm run dev
    cd client && npm run dev
    ```
 3. From `server/`, run every suite (exits with 1 if any check fails):

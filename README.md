@@ -178,6 +178,7 @@ You can check the API with `GET http://localhost:5000/api/health`, which returns
 | `server` | `npm start` | Starts the API with Node |
 | `server` | `npm run seed:content` | Seeds the public content pages and Help Center |
 | `server` | `npm run create-admin` | Creates the first admin account |
+| `server` | `npm run test:e2e` | Runs the end-to-end browser suites (see [End-to-end tests](#end-to-end-tests)) |
 | `client` | `npm run dev` | Starts the Vite dev server |
 | `client` | `npm run build` | Builds the frontend into `client/dist` |
 | `client` | `npm run preview` | Serves the built frontend locally |
@@ -187,7 +188,7 @@ You can check the API with `GET http://localhost:5000/api/health`, which returns
 
 The API is covered by a Postman collection, `server/credify.postman_collection.json` ("Credify API"). It has 117 requests grouped by area: auth, skills, career roles, assessments, jobs, admin and so on. Each request has a description of what it does and the responses to expect.
 
-Note that this is a collection for exercising the API, not an automated test suite. It has no pass/fail assertions. Its only scripts are on the three "Login" requests, which save the returned token into the `adminToken`, `candidateToken` and `recruiterToken` collection variables. The server's `npm test` script is the default placeholder and runs no tests.
+Note that this is a collection for exercising the API, not an automated test suite. It has no pass/fail assertions. Its only scripts are on the three "Login" requests, which save the returned token into the `adminToken`, `candidateToken` and `recruiterToken` collection variables. The server's `npm test` script is the default placeholder and runs no tests; the automated tests are the [end-to-end suites](#end-to-end-tests).
 
 **Using it in Postman**
 1. Import the collection. `baseUrl` defaults to `http://localhost:5000`.
@@ -204,6 +205,39 @@ npx newman run credify.postman_collection.json
 This sends every request in order and prints each response status. Because placeholders aren't filled in automatically, those requests return 4xx errors.
 
 > **Warning:** the collection includes requests that really change or delete data, such as Delete User, Close My Account, Reset Password, Confirm Password Change and Clean Up Expired Data. Some requests also send real emails. Run it only against a development database, and set `EMAIL_DISABLED="true"` if you don't want emails sent.
+
+## End-to-end tests
+
+`server/tests/e2e/` holds automated browser tests. They drive the real app in headless Chrome, check the results in the database, and report pass or fail for each check.
+
+| Suite | Covers |
+| --- | --- |
+| `personal-settings.test.js` | The personal Settings page for candidates, recruiters and admins: name and notification preferences, password change confirmed by an emailed code, and Light / Dark / System themes |
+| `system-settings.test.js` | Admin System Settings: how each platform setting is enforced by the API, and the page itself (saving, scheduled maintenance, data cleanup, the maintenance page) |
+
+**Running them**
+1. Use a local development database containing the accounts `candidate@test.com`, `recruiter@test.com` and `admin@test.com`, all with password `test1234` (see the Postman section above for how to create them).
+2. Have Google Chrome installed. If it isn't at the standard Windows path, set `CHROME_PATH`.
+3. Set `EMAIL_DISABLED="true"` in `server/.env`, then start the API and the web app:
+   ```bash
+   # Terminal 1
+   cd server
+   npm run dev
+   ```
+   ```bash
+   # Terminal 2
+   cd client
+   npm run dev
+   ```
+4. In a third terminal:
+   ```bash
+   cd server
+   npm run test:e2e
+   ```
+
+This runs every suite in turn, prints a summary, and exits with code 1 if any check failed. To run one suite on its own, use `node tests/e2e/<suite>.test.js` from `server/`. [`server/tests/e2e/README.md`](server/tests/e2e/README.md) lists the optional settings, such as other ports.
+
+> **Warning:** the suites change real data while they run (platform settings, and the test accounts' preferences and passwords), then put it back and delete anything they created. They refuse to run if `DATABASE_URL` doesn't point at a database on localhost.
 
 ## Folder structure
 
@@ -239,6 +273,7 @@ Credify-/
 │   │   ├── lib/                    Prisma client, mailer, notifications, platform settings
 │   │   ├── app.js                  Express app and route mounting
 │   │   └── server.js               Starts the HTTP server
+│   ├── tests/e2e/                  End-to-end browser suites (npm run test:e2e)
 │   ├── credify.postman_collection.json
 │   ├── prisma7.config.ts           Prisma 7-style config file (not used by the Prisma 6 CLI this project runs)
 │   ├── .env.example
