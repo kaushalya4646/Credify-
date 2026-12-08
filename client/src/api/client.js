@@ -18,18 +18,21 @@ export function setSessionActive(active) {
 
 // The account was suspended (or the platform put into maintenance) while
 // signed in: clear the session and send the user to the login page with an
-// explanation. Pages load several requests at once, so only the first acts.
-function forceLogout(message) {
+// explanation (or, for maintenance, to the maintenance page). Pages load
+// several requests at once, so only the first acts.
+function forceLogout(message, to = "/login") {
   if (forcedLogout) return;
   forcedLogout = true;
   localStorage.removeItem("credify_token");
   localStorage.removeItem("credify_user");
-  try {
-    sessionStorage.setItem(LOGIN_NOTICE_KEY, message);
-  } catch {
-    // Storage can be unavailable (e.g. private mode); the redirect still happens.
+  if (message) {
+    try {
+      sessionStorage.setItem(LOGIN_NOTICE_KEY, message);
+    } catch {
+      // Storage can be unavailable (e.g. private mode); the redirect still happens.
+    }
   }
-  window.location.replace("/login");
+  window.location.replace(to);
 }
 
 async function request(method, path, body) {
@@ -66,7 +69,7 @@ function failRequest(data, token, status) {
     forceLogout("Your account has been suspended. Contact an administrator if you think this is a mistake.");
   }
   if (token && data && data.code === "PLATFORM_DISABLED") {
-    forceLogout("Credify is under maintenance. Please try again later.");
+    forceLogout(null, "/maintenance"); // the maintenance page explains it
   }
   if (token && data && data.code === "EMAIL_NOT_VERIFIED") {
     forceLogout("Please verify your email address. Log in to get a new verification email.");

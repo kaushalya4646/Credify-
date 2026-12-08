@@ -79,6 +79,8 @@ export default function LoginPage() {
     } catch (err) {
       if (err.code === 'EMAIL_NOT_VERIFIED' && err.data?.pendingToken) {
         setUnverified({ email: err.data.email, pendingToken: err.data.pendingToken })
+      } else if (err.code === 'PLATFORM_DISABLED') {
+        navigate('/maintenance', { replace: true }) // candidates/recruiters during maintenance
       } else {
         setSubmitError(err.message)
       }

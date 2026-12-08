@@ -9,7 +9,7 @@ import { formatCountdown, formatStartTime } from "../utils/maintenance";
 export default function MaintenanceBanner() {
   const { user } = useAuth();
   const watching = user?.role === "CANDIDATE" || user?.role === "RECRUITER";
-  const { targetMs, remainingMs } = useMaintenanceStatus(watching);
+  const { targetMs, remainingMs, endMs } = useMaintenanceStatus(watching);
 
   if (!watching || targetMs == null) return null;
   const starting = remainingMs === 0;
@@ -38,6 +38,7 @@ export default function MaintenanceBanner() {
                   {formatCountdown(remainingMs)}
                 </span>{" "}
                 (at {formatStartTime(targetMs)}). Please save your work. You'll be signed out when it starts.
+                {endMs != null && endMs > targetMs && <> Expected back by {formatStartTime(endMs)}.</>}
               </>
             )}
           </p>

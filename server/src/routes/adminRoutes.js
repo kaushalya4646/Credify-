@@ -12,7 +12,7 @@ const {
   updateMyAdminProfile,
 } = require("../controllers/adminController");
 const { getAdminSettings, updateAdminSettings } = require("../controllers/settingsController");
-const { scheduleMaintenance, cancelScheduledMaintenance } = require("../controllers/maintenanceController");
+const { scheduleMaintenance, cancelScheduledMaintenance, setEstimatedEnd, clearEstimatedEnd } = require("../controllers/maintenanceController");
 const { cleanupExpiredData } = require("../controllers/systemController");
 const { listFeedback } = require("../controllers/feedbackController");
 const { listMarketingSubmissions } = require("../controllers/marketingController");
@@ -29,6 +29,8 @@ router.get("/settings", requireAuth, requireRole("ADMIN"), getAdminSettings);
 router.put("/settings", requireAuth, requireRole("ADMIN"), updateAdminSettings);
 router.post("/maintenance/schedule", requireAuth, requireRole("ADMIN"), scheduleMaintenance);
 router.delete("/maintenance/schedule", requireAuth, requireRole("ADMIN"), cancelScheduledMaintenance);
+router.put("/maintenance/estimated-end", requireAuth, requireRole("ADMIN"), setEstimatedEnd);
+router.delete("/maintenance/estimated-end", requireAuth, requireRole("ADMIN"), clearEstimatedEnd);
 router.post("/system/cleanup", requireAuth, requireRole("ADMIN"), cleanupExpiredData);
 router.get("/feedback", requireAuth, requireRole("ADMIN"), listFeedback);
 router.get("/marketing-submissions", requireAuth, requireRole("ADMIN"), listMarketingSubmissions);

@@ -239,6 +239,10 @@ model Settings {
   // When scheduled maintenance starts (platformDisabled turns on and this is
   // cleared). null = nothing scheduled. See src/lib/maintenance.js.
   maintenanceScheduledAt       DateTime?
+  // When the admin expects maintenance to be over, shown to users as "back online
+  // in about...". Informational only: maintenance still ends only when an admin
+  // turns it off (which clears this). null = no estimate.
+  maintenanceEstimatedEndAt    DateTime?
   updatedAt                    DateTime @default(now()) @updatedAt
 }
 

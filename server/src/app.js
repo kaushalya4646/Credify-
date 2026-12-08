@@ -16,7 +16,7 @@ const usersRoutes = require("./routes/usersRoutes");
 const notificationsRoutes = require("./routes/notificationsRoutes");
 const contentRoutes = require("./routes/contentRoutes");
 const { submissionsRouter: marketingSubmissionsRoutes, verifyRouter: verifyRoutes } = require("./routes/marketingRoutes");
-const { requireAuth } = require("./middleware/authMiddleware");
+const { optionalAuth } = require("./middleware/authMiddleware");
 const { getMaintenanceStatus } = require("./controllers/maintenanceController");
 
 const app = express();
@@ -28,10 +28,11 @@ app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Polled by signed-in pages for the scheduled-maintenance countdown. Behind
-// requireAuth on purpose: once maintenance is on, candidates and recruiters get
-// the usual PLATFORM_DISABLED response, which signs them out.
-app.get("/api/maintenance-status", requireAuth, getMaintenanceStatus);
+// Polled by signed-in pages for the scheduled-maintenance countdown, and by the
+// public /maintenance page (no session) for the "back online" estimate. A
+// session is still checked when sent: once maintenance is on, candidates and
+// recruiters get the usual PLATFORM_DISABLED response, which signs them out.
+app.get("/api/maintenance-status", optionalAuth, getMaintenanceStatus);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/skills", skillsRoutes);

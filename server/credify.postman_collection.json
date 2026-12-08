@@ -1039,6 +1039,29 @@
           }
         },
         {
+          "name": "Set Estimated Maintenance End (admin)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/admin/maintenance/estimated-end",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 2, \"unit\": \"hours\"}"
+            },
+            "description": "Sets or changes the \"back online in about...\" time users see on the maintenance page: amount (a whole number greater than 0, no upper limit) of seconds, minutes or hours from now. Only while maintenance is on or scheduled (409 otherwise); while it's only scheduled, the end has to be after the start (400). Informational only: it never turns maintenance off. Returns the settings row with maintenanceEstimatedEndAt."
+          }
+        },
+        {
+          "name": "Clear Estimated Maintenance End (admin)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/maintenance/estimated-end",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Removes the estimate (users then see no end time). Fine to call when none is set. Turning maintenance off or cancelling a schedule also clears it."
+          }
+        },
+        {
           "name": "List Feedback (admin)",
           "request": {
             "method": "GET",
@@ -1085,7 +1108,7 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/maintenance-status",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
-            "description": "What signed-in pages poll every 10 seconds for the maintenance countdown: { active, scheduled, scheduledAt, serverTime }. Any signed-in role. Once maintenance is on, candidates and recruiters get 503 PLATFORM_DISABLED here like everywhere else, which signs them out; admins get active: true."
+            "description": "What the site polls every 10 seconds for maintenance: { active, scheduled, scheduledAt, estimatedEndAt, serverTime }. Works without signing in (the public /maintenance page uses it that way). With a session, candidates and recruiters get 503 PLATFORM_DISABLED once maintenance is on, like everywhere else, which signs them out; admins get active: true."
           }
         }
       ]

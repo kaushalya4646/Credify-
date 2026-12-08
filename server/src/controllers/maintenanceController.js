@@ -1,10 +1,11 @@
 const prisma = require("../lib/prisma");
 const { getSettings, forgetCachedSettings, SINGLETON_ID } = require("../lib/settings");
-const { parseDelay, armMaintenanceTimer, clearMaintenanceTimer } = require("../lib/maintenance");
+const { parseDelay, parseEstimate, armMaintenanceTimer, clearMaintenanceTimer } = require("../lib/maintenance");
 
-// GET /api/maintenance-status — for the countdown on signed-in pages.
-// { active, scheduled, scheduledAt, serverTime }. serverTime lets the browser
-// count down correctly even if its clock is off.
+// GET /api/maintenance-status — for the countdown on signed-in pages and the
+// public /maintenance page (no sign-in needed).
+// { active, scheduled, scheduledAt, estimatedEndAt, serverTime }. serverTime lets
+// the browser count down correctly even if its clock is off.
 async function getMaintenanceStatus(req, res) {
   try {
     const s = await getSettings();
@@ -13,6 +14,7 @@ async function getMaintenanceStatus(req, res) {
       active: s.platformDisabled,
       scheduled: !!s.maintenanceScheduledAt,
       scheduledAt: s.maintenanceScheduledAt,
+      estimatedEndAt: s.maintenanceEstimatedEndAt,
       serverTime: new Date(),
     });
   } catch (err) {
@@ -61,7 +63,7 @@ async function cancelScheduledMaintenance(req, res) {
     await getSettings(); // starts it first if it's already due
     const { count } = await prisma.settings.updateMany({
       where: { id: SINGLETON_ID, platformDisabled: false, maintenanceScheduledAt: { not: null } },
-      data: { maintenanceScheduledAt: null },
+      data: { maintenanceScheduledAt: null, maintenanceEstimatedEndAt: null },
     });
     forgetCachedSettings();
     if (count === 0) {
@@ -80,4 +82,50 @@ async function cancelScheduledMaintenance(req, res) {
   }
 }
 
-module.exports = { getMaintenanceStatus, scheduleMaintenance, cancelScheduledMaintenance };
+// PUT /api/admin/maintenance/estimated-end { amount, unit } — "back online in
+// about <amount> <unit> from now". Only while maintenance is on or scheduled, and
+// it can be changed any number of times. Purely informational: it never turns
+// maintenance off.
+async function setEstimatedEnd(req, res) {
+  try {
+    const { seconds, error } = parseEstimate(req.body);
+    if (error) return res.status(400).json({ error });
+    const end = new Date(Date.now() + seconds * 1000);
+    const s = await getSettings();
+    if (!s.platformDisabled && !s.maintenanceScheduledAt) {
+      return res.status(409).json({ error: "Maintenance isn't on or scheduled, so there's nothing to estimate." });
+    }
+    if (!s.platformDisabled && end <= s.maintenanceScheduledAt) {
+      return res.status(400).json({ error: "The estimated end must be after maintenance starts." });
+    }
+    // Conditional, so it can't land after maintenance was turned off or cancelled meanwhile.
+    const { count } = await prisma.settings.updateMany({
+      where: { id: SINGLETON_ID, OR: [{ platformDisabled: true }, { maintenanceScheduledAt: { not: null } }] },
+      data: { maintenanceEstimatedEndAt: end },
+    });
+    forgetCachedSettings();
+    if (count === 0) {
+      return res.status(409).json({ error: "Maintenance isn't on or scheduled, so there's nothing to estimate." });
+    }
+    res.json(await getSettings());
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not save the estimated end time." });
+  }
+}
+
+// DELETE /api/admin/maintenance/estimated-end — removes the estimate (users then
+// see no "back online" time). Fine to call when none is set.
+async function clearEstimatedEnd(req, res) {
+  try {
+    await getSettings(); // make sure the row exists
+    await prisma.settings.updateMany({ where: { id: SINGLETON_ID }, data: { maintenanceEstimatedEndAt: null } });
+    forgetCachedSettings();
+    res.json(await getSettings());
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not clear the estimated end time." });
+  }
+}
+
+module.exports = { getMaintenanceStatus, scheduleMaintenance, cancelScheduledMaintenance, setEstimatedEnd, clearEstimatedEnd };

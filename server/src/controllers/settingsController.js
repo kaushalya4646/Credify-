@@ -87,6 +87,8 @@ async function updateAdminSettings(req, res) {
     if (data.platformDisabled !== undefined) {
       data.maintenanceScheduledAt = null;
       clearMaintenanceTimer();
+      // Maintenance over: its "back online" estimate goes with it.
+      if (data.platformDisabled === false) data.maintenanceEstimatedEndAt = null;
     }
     res.json(await updateSettings(data));
   } catch (err) {

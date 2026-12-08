@@ -5,15 +5,16 @@ const POLL_MS = 10000;
 
 // Polls GET /api/maintenance-status every 10 seconds while `enabled`, and ticks
 // every second while a start time is scheduled, so the countdown is live between
-// polls. Returns { loaded, active, targetMs, remainingMs, refresh }.
+// polls. Returns { loaded, active, targetMs, remainingMs, endMs, remainingEndMs, refresh }.
 //
-// targetMs is the start time on this browser's clock (corrected by the server's
-// clock, so a wrong local clock doesn't skew the countdown).
+// targetMs is the start time and endMs the admin's "back online" estimate, both
+// on this browser's clock (corrected by the server's clock, so a wrong local
+// clock doesn't skew the countdown). Either is null when not set.
 //
 // For candidates and recruiters, once maintenance is on the poll gets the usual
 // "under maintenance" response and the API client signs them out.
 export function useMaintenanceStatus(enabled) {
-  const [status, setStatus] = useState({ loaded: false, active: false, targetMs: null });
+  const [status, setStatus] = useState({ loaded: false, active: false, targetMs: null, endMs: null });
   const [now, setNow] = useState(() => Date.now());
   const alive = useRef(true);
 
@@ -26,6 +27,7 @@ export function useMaintenanceStatus(enabled) {
         loaded: true,
         active: s.active,
         targetMs: s.scheduledAt ? new Date(s.scheduledAt).getTime() - offset : null,
+        endMs: s.estimatedEndAt ? new Date(s.estimatedEndAt).getTime() - offset : null,
       });
       setNow(Date.now());
     } catch {
@@ -37,7 +39,7 @@ export function useMaintenanceStatus(enabled) {
   useEffect(() => {
     alive.current = true;
     if (!enabled) {
-      setStatus({ loaded: false, active: false, targetMs: null });
+      setStatus({ loaded: false, active: false, targetMs: null, endMs: null });
       return () => {
         alive.current = false;
       };
@@ -50,13 +52,14 @@ export function useMaintenanceStatus(enabled) {
     };
   }, [enabled, refresh]);
 
-  // Live countdown between polls.
-  const { targetMs } = status;
+  // Live countdowns between polls.
+  const { targetMs, endMs } = status;
+  const counting = targetMs != null || endMs != null;
   useEffect(() => {
-    if (targetMs == null) return;
+    if (!counting) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
-  }, [targetMs]);
+  }, [counting]);
 
   // Once the countdown reaches zero, check every 2 seconds instead of waiting for
   // the next regular poll, so the switch to maintenance shows promptly.
@@ -70,6 +73,7 @@ export function useMaintenanceStatus(enabled) {
   return {
     ...status,
     remainingMs: targetMs == null ? null : Math.max(0, targetMs - now),
+    remainingEndMs: endMs == null ? null : Math.max(0, endMs - now),
     refresh,
   };
 }

@@ -58,6 +58,15 @@ async function requireAuth(req, res, next) {
   next();
 }
 
+// For routes anyone may call: without an Authorization header the request goes
+// through as anonymous (no req.user); with one, it's checked exactly like
+// requireAuth (so a non-admin session during maintenance still gets
+// PLATFORM_DISABLED, which signs them out).
+function optionalAuth(req, res, next) {
+  if (!req.headers.authorization) return next();
+  return requireAuth(req, res, next);
+}
+
 function requireRole(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user || !allowedRoles.includes(req.user.role)) {
@@ -67,4 +76,4 @@ function requireRole(...allowedRoles) {
   };
 }
 
-module.exports = { requireAuth, requireRole };
+module.exports = { requireAuth, optionalAuth, requireRole };

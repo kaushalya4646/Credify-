@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
+import MaintenancePage from './pages/MaintenancePage'
 import RegisterPage from './pages/RegisterPage'
 import CandidateDashboardPage from './pages/CandidateDashboardPage'
 import CandidateProfilePage from './pages/CandidateProfilePage'
@@ -69,6 +70,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/maintenance" element={<MaintenancePage />} />
       <Route path="/register" element={<RegisterPage />} />
 
       <Route path="/candidate/dashboard" element={<ProtectedRoute role="CANDIDATE"><CandidateDashboardPage /></ProtectedRoute>} />

@@ -88,6 +88,11 @@ export default function TwoFactorVerificationPage() {
       login(result)
       navigate(DASHBOARD_BY_ROLE[result.user.role] || '/', { replace: true })
     } catch (err) {
+      if (err.code === 'PLATFORM_DISABLED') {
+        sessionStorage.removeItem(PENDING_2FA_KEY)
+        navigate('/maintenance', { replace: true }) // maintenance started meanwhile
+        return
+      }
       setError(err.message || 'Could not verify your code.')
       setCode(['', '', '', '', '', ''])
       inputRefs.current[0]?.focus()

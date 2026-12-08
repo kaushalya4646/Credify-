@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { api, setSessionActive } from "../api/client";
 
 const AuthContext = createContext(null);
@@ -10,8 +10,10 @@ export function AuthProvider({ children }) {
   // login page), e.g. "You were signed out in another tab."
   const [endedReason, setEndedReason] = useState(null);
 
+  const userRef = useRef(null); // for the storage handler below, which is set up once
   useEffect(() => {
     setSessionActive(!!user);
+    userRef.current = user;
   }, [user]);
 
   // The session lives in localStorage, shared by every tab of the site. When
@@ -35,6 +37,18 @@ export function AuthProvider({ children }) {
         setEndedReason(null);
         setUser(stored);
       } else {
+        // A candidate or recruiter signed out elsewhere because maintenance started
+        // goes to the maintenance page, like the tab that noticed it. (Checked once,
+        // on the token's removal; the status check works without a session.)
+        const role = userRef.current?.role;
+        if (e.key !== "credify_user" && (role === "CANDIDATE" || role === "RECRUITER")) {
+          api
+            .get("/api/maintenance-status")
+            .then((s) => {
+              if (s.active) window.location.replace("/maintenance");
+            })
+            .catch(() => {});
+        }
         setEndedReason("You were signed out in another tab. Please log in again.");
         setUser(null);
       }

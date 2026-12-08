@@ -31,6 +31,23 @@ function parseDelay(body) {
   return { seconds };
 }
 
+// { amount, unit } for the estimated end -> { seconds } or { error }. No upper
+// limit, but it has to be a positive whole number of a real unit.
+function parseEstimate(body) {
+  const { amount, unit } = body || {};
+  if (!Object.hasOwn(UNIT_SECONDS, unit)) {
+    return { error: "unit must be one of: seconds, minutes, hours." };
+  }
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 1) {
+    return { error: "Enter the estimate as a whole number greater than 0." };
+  }
+  const seconds = amount * UNIT_SECONDS[unit];
+  if (Number.isNaN(new Date(Date.now() + seconds * 1000).getTime())) {
+    return { error: "That's too far in the future." };
+  }
+  return { seconds };
+}
+
 let timer = null;
 
 function clearMaintenanceTimer() {
@@ -69,6 +86,7 @@ module.exports = {
   MIN_DELAY_SECONDS,
   MAX_DELAY_SECONDS,
   parseDelay,
+  parseEstimate,
   armMaintenanceTimer,
   clearMaintenanceTimer,
   resumeMaintenanceTimer,

@@ -8,6 +8,7 @@ import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 import { useMaintenanceStatus } from "../hooks/useMaintenanceStatus";
 import { DELAY_UNITS, delayError, formatCountdown, formatStartTime } from "../utils/maintenance";
+import MaintenanceEstimateControls from "../components/MaintenanceEstimateControls";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -333,6 +334,25 @@ export default function AdminSystemSettingsPage() {
     }
   }
 
+  // After the estimate is set or cleared: keep the page in step.
+  async function estimateChanged(s) {
+    setSaved(s);
+    await maintenance.refresh();
+  }
+  const estimateControls = (
+    <MaintenanceEstimateControls
+      endMs={maintenance.endMs}
+      remainingEndMs={maintenance.remainingEndMs}
+      onChanged={estimateChanged}
+    />
+  );
+  const estimateNote =
+    maintenance.endMs == null ? null : maintenance.remainingEndMs > 0 ? (
+      <> Estimated back online around {formatStartTime(maintenance.endMs)}.</>
+    ) : (
+      <> The estimated end ({formatStartTime(maintenance.endMs)}) has passed; users see &ldquo;back online shortly&rdquo;.</>
+    );
+
   async function cleanUpExpiredData() {
     setCleaning(true);
     setCleanupMessage(null);
@@ -422,11 +442,13 @@ export default function AdminSystemSettingsPage() {
               {maintenanceOn && (
                 <div data-testid="maintenance-on-banner" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-900">
                   <span className="font-semibold">Maintenance mode is on.</span> Only admins can sign in; everyone else is signed out until it's turned off below.
+                  {estimateNote}
                 </div>
               )}
               {maintenanceScheduled && (
                 <div data-testid="maintenance-scheduled-banner" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-900">
                   <span className="font-semibold">Maintenance is scheduled</span> to start at {formatStartTime(maintenance.targetMs)}. Candidates and recruiters see a countdown. You can cancel it in the Danger zone below.
+                  {estimateNote}
                 </div>
               )}
 
@@ -653,8 +675,9 @@ export default function AdminSystemSettingsPage() {
                 <h3 className="font-semibold text-red-800 mb-1">⚠ Danger zone</h3>
                 <p className="text-sm text-red-700 mb-4">These actions can affect the entire platform.</p>
                 {maintenanceOn ? (
-                  // On: turned off exactly as before.
-                  confirmingPlatform ? (
+                  // On: turned off exactly as before; the estimate can be changed meanwhile.
+                  <div className="space-y-4">
+                  {confirmingPlatform ? (
                     <div className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
                       <p className="text-sm text-red-800">Turn off maintenance mode? Candidates and recruiters will be able to sign in again.</p>
                       <div className="flex gap-3">
@@ -679,7 +702,9 @@ export default function AdminSystemSettingsPage() {
                         Turn off maintenance mode
                       </button>
                     </div>
-                  )
+                  )}
+                  {estimateControls}
+                  </div>
                 ) : maintenanceScheduled ? (
                   // Scheduled: live countdown, and it can still be called off.
                   <div data-testid="maintenance-scheduled" className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
@@ -703,6 +728,7 @@ export default function AdminSystemSettingsPage() {
                     >
                       Cancel scheduled maintenance
                     </button>
+                    {estimateControls}
                   </div>
                 ) : (
                   // Off: choose when it starts.
