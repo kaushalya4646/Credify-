@@ -4,6 +4,7 @@ Browser tests that drive the real app in headless Chrome and check the database 
 
 | Suite | Covers |
 | --- | --- |
+| `admin-my-settings.test.js` | The admin My Settings page (`/admin/my-settings`): the link in every admin page's sidebar and the profile menu, Light / Dark / System applying at once and persisting across reloads, sign-ins and the first paint, the setting being per admin account (checked with a temporary second admin, deleted afterwards), the notification switches, System Settings staying platform-only, and a dark-mode contrast scan of the page. |
 | `personal-settings.test.js` | The personal Settings page (`/settings`) for candidate, recruiter and admin: the settings API, name and notification preferences, password change confirmed by an emailed code, and Light / Dark / System themes across pages. |
 | `system-settings.test.js` | Admin System Settings: API enforcement of each platform setting (registration, assessment duration and passing score, randomized questions, max attempts, session timeout, recommendations, candidate matching, maintenance mode) and the admin page (saving and resetting, scheduled maintenance, data cleanup, the maintenance page for signed-in candidates). |
 
