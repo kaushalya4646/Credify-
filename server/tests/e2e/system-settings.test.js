@@ -1,6 +1,8 @@
 // System Settings: API enforcement of each wired platform setting (registration, assessment
 // limits, randomizing, attempts, session timeout, recommendations, matching, maintenance mode)
-// + the admin page in headless Chrome (saving, scheduled maintenance, data cleanup).
+// + the admin page in headless Chrome (saving and resetting, data cleanup, and a signed-in
+// candidate sent to /maintenance when maintenance is turned on directly). The danger zone's
+// scheduling controls are covered by maintenance-schedule.test.js.
 // Settings are restored to their starting values and all "[reg]" data removed afterwards.
 // usage (backend + frontend running, local database): node tests/e2e/system-settings.test.js
 const { spawn } = require("child_process");
@@ -200,33 +202,8 @@ const login = (email) => call("POST", "/auth/login", null, { email, password: "t
     check("Invalid input shows an error and doesn't save", (await mainText()).includes("Maximum attempts must be a whole number") && (await prisma.settings.findUnique({ where: { id: "singleton" } })).maxAttempts === 5);
     await clickBtn("Reset changes"); await sleep(200);
 
-    // Danger zone: maintenance is scheduled (10 s to 12 h ahead), not switched on instantly
-    const dbSet = () => prisma.settings.findUnique({ where: { id: "singleton" } });
-    const dzText = () => ev(`[...document.querySelectorAll('main h3')].find(h=>h.textContent.includes('Danger zone')).parentElement.innerText`);
-    const clickDz = (text) => ev(`(() => { const z=[...document.querySelectorAll('main h3')].find(h=>h.textContent.includes('Danger zone')).parentElement; const b=[...z.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}); if(!b) return false; b.click(); return true; })()`);
-    const scheduleIn10s = async () => { await setVal("#maintenanceDelay", "10"); await setVal("#maintenanceDelayUnit", "seconds"); await ev(`document.querySelector('[data-testid=maintenance-schedule-form]').requestSubmit(); true`); await sleep(1000); };
-    const z0 = await dzText();
-    check("Danger zone offers scheduling maintenance (no instant switch); nothing on yet", (await ev(`!!document.querySelector('[data-testid=maintenance-schedule-form]')`)) && !/Disable platform/.test(z0) && !(await dbSet()).platformDisabled);
-    await scheduleIn10s();
-    const sch = await dbSet(); const [lcS] = await login("candidate@test.com");
-    const cd = await ev(`document.querySelector('[data-testid=admin-maintenance-countdown]')?.textContent`);
-    check("Scheduling shows a countdown and changes nothing yet (candidate can still sign in)", !!cd && !!sch.maintenanceScheduledAt && !sch.platformDisabled && lcS === 200, `countdown ${cd}, candidate login ${lcS}`);
-    await clickDz("Cancel scheduled maintenance"); await sleep(800);
-    const cs = await dbSet();
-    check("Cancel scheduled maintenance: back to the schedule form, nothing scheduled or on", (await ev(`!!document.querySelector('[data-testid=maintenance-schedule-form]')`)) && !cs.maintenanceScheduledAt && !cs.platformDisabled);
-    await scheduleIn10s();
-    let on = false; for (let i = 0; i < 60 && !on; i++) { on = await ev(`!!document.querySelector('[data-testid=maintenance-on-banner]')`); if (!on) await sleep(500); }
-    const dis = (await dbSet()).platformDisabled;
-    const [lc] = await login("candidate@test.com");
-    const t = await mainText();
-    check("When the countdown runs out maintenance turns on: banner shown, candidate login blocked", on && dis && lc === 503 && t.includes("Maintenance mode is on.") && t.includes("Turn off maintenance mode"), `banner ${on}, db ${dis}, candidate login ${lc}`);
-    await shot("settings-disabled.png");
-    await clickDz("Turn off maintenance mode"); await sleep(200);
-    check("Turning it off asks for confirmation first (still on)", (await dzText()).includes("Turn off maintenance mode?") && (await dbSet()).platformDisabled);
-    await clickDz("Cancel"); await sleep(200);
-    await clickDz("Turn off maintenance mode"); await sleep(200); await clickDz("Yes, turn off maintenance mode"); await sleep(800);
-    const [lc2] = await login("candidate@test.com");
-    check("Confirming turns it off; candidate login works", !(await dbSet()).platformDisabled && lc2 === 200 && !(await mainText()).includes("Maintenance mode is on."), `candidate login ${lc2}`);
+    // The danger zone's maintenance controls (scheduling, countdown, cancelling, the automatic
+    // start and turning it off) are covered by maintenance-schedule.test.js.
     // The placeholder "Reset system data" button was replaced by a real "Clean up expired data"
     // (covered by its own suites; not clicked here, as it really deletes expired data).
     check("'Reset system data' is gone; Data cleanup offers 'Clean up expired data' instead", !(await mainText()).includes("Reset system data") && (await ev(`[...document.querySelectorAll('main button')].some(b=>b.textContent.trim()==='Clean up expired data')`)));
