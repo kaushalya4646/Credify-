@@ -9,16 +9,43 @@ const CACHE_MS = 5000;
 let cached = null;
 let cachedAt = 0;
 
-// Returns the settings row, creating it with defaults the first time.
+// Returns the settings row, creating it with defaults the first time. If
+// scheduled maintenance is due, it's started first, so everything that reads
+// settings (sign-in, every signed-in request) sees maintenance mode on from the
+// scheduled moment even if the timer in lib/maintenance.js was lost (restart).
 async function getSettings() {
-  if (cached && Date.now() - cachedAt < CACHE_MS) return cached;
-  cached = await prisma.settings.upsert({
-    where: { id: SINGLETON_ID },
-    create: { id: SINGLETON_ID },
-    update: {},
-  });
-  cachedAt = Date.now();
+  if (!cached || Date.now() - cachedAt >= CACHE_MS) {
+    cached = await prisma.settings.upsert({
+      where: { id: SINGLETON_ID },
+      create: { id: SINGLETON_ID },
+      update: {},
+    });
+    cachedAt = Date.now();
+  }
+  if (cached.maintenanceScheduledAt && cached.maintenanceScheduledAt.getTime() <= Date.now()) {
+    await startDueMaintenance();
+    return getSettings();
+  }
   return cached;
+}
+
+// Turns maintenance mode on (the same flag an admin sets) and clears the schedule,
+// if the scheduled time has passed. One conditional update, so a cancel arriving
+// at the same moment either wins or finds maintenance already started.
+async function startDueMaintenance() {
+  const { count } = await prisma.settings.updateMany({
+    where: { id: SINGLETON_ID, maintenanceScheduledAt: { lte: new Date() } },
+    data: { platformDisabled: true, maintenanceScheduledAt: null },
+  });
+  forgetCachedSettings();
+  if (count > 0) console.log("Scheduled maintenance started: maintenance mode is now on.");
+  return count > 0;
+}
+
+// For changes made with a conditional updateMany: the next read goes to the database.
+function forgetCachedSettings() {
+  cached = null;
+  cachedAt = 0;
 }
 
 async function updateSettings(data) {
@@ -28,4 +55,4 @@ async function updateSettings(data) {
   return cached;
 }
 
-module.exports = { getSettings, updateSettings };
+module.exports = { getSettings, updateSettings, startDueMaintenance, forgetCachedSettings, SINGLETON_ID };

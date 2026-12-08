@@ -236,6 +236,9 @@ model Settings {
   careerRecommendations        Boolean  @default(true)
   candidateMatching            Boolean  @default(true)
   platformDisabled             Boolean  @default(false)
+  // When scheduled maintenance starts (platformDisabled turns on and this is
+  // cleared). null = nothing scheduled. See src/lib/maintenance.js.
+  maintenanceScheduledAt       DateTime?
   updatedAt                    DateTime @default(now()) @updatedAt
 }
 

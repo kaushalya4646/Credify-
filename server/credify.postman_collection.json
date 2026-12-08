@@ -1012,7 +1012,30 @@
               "mode": "raw",
               "raw": "{\"maxAttempts\": 3, \"randomizeQuestions\": false}"
             },
-            "description": "Warning: changes platform-wide settings immediately for everyone (e.g. platformDisabled: true signs out every non-admin; allowRegistration: false blocks sign-ups).\n\nUpdates only the fields sent; each is validated (e.g. maxAttempts 1-100, defaultPassingScore 0-100)."
+            "description": "Warning: changes platform-wide settings immediately for everyone (e.g. platformDisabled: true signs out every non-admin; allowRegistration: false blocks sign-ups).\n\nUpdates only the fields sent; each is validated (e.g. maxAttempts 1-100, defaultPassingScore 0-100). Sending platformDisabled (true or false) also drops any scheduled maintenance. The admin page turns maintenance off this way; it turns it on with Schedule Maintenance."
+          }
+        },
+        {
+          "name": "Schedule Maintenance (admin)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/admin/maintenance/schedule",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 15, \"unit\": \"minutes\"}"
+            },
+            "description": "Warning: when the delay ends, maintenance mode turns on and every non-admin is signed out (as with platformDisabled: true).\n\nStarts maintenance mode after a delay. amount is a whole number and unit is seconds, minutes or hours; the delay must be 10 seconds to 12 hours (anything else is 400, never adjusted). Until then candidates and recruiters see a countdown. Returns the settings row with maintenanceScheduledAt. 409 if maintenance is already on or already scheduled."
+          }
+        },
+        {
+          "name": "Cancel Scheduled Maintenance (admin)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/maintenance/schedule",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] },
+            "description": "Cancels a countdown before it ends; maintenance mode is never turned on. Returns the settings row. 409 if nothing is scheduled, or if it has already started (turn it off with Update Settings: platformDisabled false)."
           }
         },
         {
@@ -1054,6 +1077,15 @@
             "url": "{{baseUrl}}/api/settings/public",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
             "description": "The few flags non-admin pages need: platformName, skillRecommendations, careerRecommendations, candidateMatching. Any signed-in role."
+          }
+        },
+        {
+          "name": "Maintenance Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/maintenance-status",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "What signed-in pages poll every 10 seconds for the maintenance countdown: { active, scheduled, scheduledAt, serverTime }. Any signed-in role. Once maintenance is on, candidates and recruiters get 503 PLATFORM_DISABLED here like everywhere else, which signs them out; admins get active: true."
           }
         }
       ]

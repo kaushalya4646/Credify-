@@ -6,6 +6,8 @@ import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
 import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
+import { useMaintenanceStatus } from "../hooks/useMaintenanceStatus";
+import { DELAY_UNITS, delayError, formatCountdown, formatStartTime } from "../utils/maintenance";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -189,6 +191,15 @@ export default function AdminSystemSettingsPage() {
   const [message, setMessage] = useState(null); // { kind: "success" | "error", text }
   const [confirmingPlatform, setConfirmingPlatform] = useState(false);
   const [dangerMessage, setDangerMessage] = useState("");
+  // Scheduling maintenance: "start in <amount> <unit>".
+  const [delayAmount, setDelayAmount] = useState("15");
+  const [delayUnit, setDelayUnit] = useState("minutes");
+  const [scheduleError, setScheduleError] = useState("");
+  // Off / scheduled / on, kept current by polling (it switches on by itself).
+  const maintenance = useMaintenanceStatus(true);
+  const maintenanceOn = maintenance.loaded ? maintenance.active : !!saved?.platformDisabled;
+  const maintenanceScheduled = !maintenanceOn && maintenance.targetMs != null;
+  const wasScheduled = useRef(false);
   const [cleaning, setCleaning] = useState(false);
   const [cleanupMessage, setCleanupMessage] = useState(null); // { kind: "success" | "error", text }
 
@@ -209,6 +220,15 @@ export default function AdminSystemSettingsPage() {
   function toggleMenu(name) {
     setOpenMenu((m) => (m === name ? null : name));
   }
+
+  // The countdown ran out while this page was open: say that maintenance started.
+  useEffect(() => {
+    if (maintenanceOn && wasScheduled.current) {
+      setConfirmingPlatform(false);
+      setDangerMessage("Scheduled maintenance has started. Maintenance mode is on: only admins can sign in.");
+    }
+    wasScheduled.current = maintenanceScheduled;
+  }, [maintenanceOn, maintenanceScheduled]);
 
   useEffect(() => {
     api
@@ -267,10 +287,47 @@ export default function AdminSystemSettingsPage() {
     try {
       const s = await api.put("/api/admin/settings", { platformDisabled: disabled });
       setSaved(s);
+      await maintenance.refresh();
       setConfirmingPlatform(false);
       setDangerMessage(disabled ? "Maintenance mode is on. Only admins can sign in." : "Maintenance mode is off. Everyone can sign in again.");
     } catch (err) {
       setDangerMessage(err.message || "Could not change the platform status.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function scheduleMaintenance(e) {
+    e.preventDefault();
+    setDangerMessage("");
+    const error = delayError(delayAmount, delayUnit);
+    setScheduleError(error || "");
+    if (error) return;
+    setSaving(true);
+    try {
+      const s = await api.post("/api/admin/maintenance/schedule", { amount: Number(delayAmount), unit: delayUnit });
+      setSaved(s);
+      await maintenance.refresh();
+      setDangerMessage("Maintenance scheduled. Candidates and recruiters now see a countdown.");
+    } catch (err) {
+      setScheduleError(err.message || "Could not schedule maintenance.");
+      maintenance.refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelScheduledMaintenance() {
+    setSaving(true);
+    setDangerMessage("");
+    try {
+      const s = await api.delete("/api/admin/maintenance/schedule");
+      setSaved(s);
+      await maintenance.refresh();
+      setDangerMessage("Scheduled maintenance cancelled. Maintenance mode was not turned on.");
+    } catch (err) {
+      setDangerMessage(err.message || "Could not cancel the scheduled maintenance.");
+      maintenance.refresh();
     } finally {
       setSaving(false);
     }
@@ -362,9 +419,14 @@ export default function AdminSystemSettingsPage() {
 
           {!loading && form && (
             <>
-              {saved.platformDisabled && (
-                <div className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+              {maintenanceOn && (
+                <div data-testid="maintenance-on-banner" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-900">
                   <span className="font-semibold">Maintenance mode is on.</span> Only admins can sign in; everyone else is signed out until it's turned off below.
+                </div>
+              )}
+              {maintenanceScheduled && (
+                <div data-testid="maintenance-scheduled-banner" className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+                  <span className="font-semibold">Maintenance is scheduled</span> to start at {formatStartTime(maintenance.targetMs)}. Candidates and recruiters see a countdown. You can cancel it in the Danger zone below.
                 </div>
               )}
 
@@ -590,35 +652,104 @@ export default function AdminSystemSettingsPage() {
               <div className="bg-red-50 border border-red-200 rounded-2xl p-6">
                 <h3 className="font-semibold text-red-800 mb-1">⚠ Danger zone</h3>
                 <p className="text-sm text-red-700 mb-4">These actions can affect the entire platform.</p>
-                {confirmingPlatform ? (
-                  <div className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
-                    <p className="text-sm text-red-800">
-                      {saved.platformDisabled
-                        ? "Turn off maintenance mode? Candidates and recruiters will be able to sign in again."
-                        : "Put the platform into maintenance mode? All candidates and recruiters will be signed out immediately and can't sign in until maintenance mode is turned off. Admins are not affected."}
-                    </p>
+                {maintenanceOn ? (
+                  // On: turned off exactly as before.
+                  confirmingPlatform ? (
+                    <div className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
+                      <p className="text-sm text-red-800">Turn off maintenance mode? Candidates and recruiters will be able to sign in again.</p>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={() => setPlatformDisabled(false)}
+                          disabled={saving}
+                          className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold disabled:opacity-60"
+                        >
+                          Yes, turn off maintenance mode
+                        </button>
+                        <button onClick={() => setConfirmingPlatform(false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                     <div className="flex gap-3">
                       <button
-                        onClick={() => setPlatformDisabled(!saved.platformDisabled)}
+                        onClick={() => { setDangerMessage(""); setConfirmingPlatform(true); }}
+                        className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold"
+                      >
+                        Turn off maintenance mode
+                      </button>
+                    </div>
+                  )
+                ) : maintenanceScheduled ? (
+                  // Scheduled: live countdown, and it can still be called off.
+                  <div data-testid="maintenance-scheduled" className="rounded-xl border border-red-300 bg-white p-4 space-y-3">
+                    <p className="text-sm text-red-800">
+                      {maintenance.remainingMs === 0 ? (
+                        <span className="font-semibold">Starting maintenance mode…</span>
+                      ) : (
+                        <>
+                          Maintenance mode starts in{" "}
+                          <span data-testid="admin-maintenance-countdown" className="font-semibold tabular-nums">
+                            {formatCountdown(maintenance.remainingMs)}
+                          </span>{" "}
+                          (at {formatStartTime(maintenance.targetMs)}). Candidates and recruiters will then be signed out and can't sign in until it's turned off. Admins are not affected.
+                        </>
+                      )}
+                    </p>
+                    <button
+                      onClick={cancelScheduledMaintenance}
+                      disabled={saving}
+                      className="px-5 py-2.5 rounded-xl border border-red-300 bg-white text-sm font-semibold text-red-700 disabled:opacity-60"
+                    >
+                      Cancel scheduled maintenance
+                    </button>
+                  </div>
+                ) : (
+                  // Off: choose when it starts.
+                  <form onSubmit={scheduleMaintenance} noValidate data-testid="maintenance-schedule-form" className="space-y-3">
+                    <p className="text-sm text-red-800">
+                      Schedule maintenance mode. Until it starts, candidates and recruiters see a countdown; then they're signed out and can't sign in until it's turned off. Admins are not affected.
+                    </p>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div>
+                        <label htmlFor="maintenanceDelay" className="block text-xs font-semibold text-red-900 mb-1">Start in</label>
+                        <input
+                          id="maintenanceDelay"
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          value={delayAmount}
+                          onChange={(e) => { setDelayAmount(e.target.value); setScheduleError(""); }}
+                          aria-invalid={!!scheduleError}
+                          aria-describedby="maintenanceDelayHelp"
+                          className="w-28 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="maintenanceDelayUnit" className="block text-xs font-semibold text-red-900 mb-1">Unit</label>
+                        <select
+                          id="maintenanceDelayUnit"
+                          value={delayUnit}
+                          onChange={(e) => { setDelayUnit(e.target.value); setScheduleError(""); }}
+                          className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                        >
+                          {DELAY_UNITS.map(([u]) => (
+                            <option key={u} value={u}>{u}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="submit"
                         disabled={saving}
                         className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold disabled:opacity-60"
                       >
-                        {saved.platformDisabled ? "Yes, turn off maintenance mode" : "Yes, start maintenance mode"}
-                      </button>
-                      <button onClick={() => setConfirmingPlatform(false)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700">
-                        Cancel
+                        Schedule maintenance
                       </button>
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex gap-3">
-                    <button
-                      onClick={() => { setDangerMessage(""); setConfirmingPlatform(true); }}
-                      className="px-5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold"
-                    >
-                      {saved.platformDisabled ? "Turn off maintenance mode" : "Disable platform for maintenance"}
-                    </button>
-                  </div>
+                    <p id="maintenanceDelayHelp" className="text-xs text-red-700">Between 10 seconds and 12 hours.</p>
+                    {scheduleError && <p role="alert" className="text-sm font-medium text-red-700">{scheduleError}</p>}
+                  </form>
                 )}
                 {dangerMessage && <p role="status" className="mt-3 text-sm text-red-800">{dangerMessage}</p>}
               </div>

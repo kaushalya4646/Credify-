@@ -1,4 +1,5 @@
 const { getSettings, updateSettings } = require("../lib/settings");
+const { clearMaintenanceTimer } = require("../lib/maintenance");
 
 // Allowed values per field. Fields not listed here can't be changed via the API.
 const BOOLEAN_FIELDS = [
@@ -74,13 +75,18 @@ async function getAdminSettings(req, res) {
 }
 
 // PUT /api/admin/settings — updates only the fields provided.
-// platformDisabled is toggled through here too.
+// platformDisabled is toggled through here too (turning maintenance off, or on
+// at once). Either way, any scheduled start is dropped: the admin has decided.
 async function updateAdminSettings(req, res) {
   try {
     const { data, error } = parseSettings(req.body || {});
     if (error) return res.status(400).json({ error });
     if (Object.keys(data).length === 0) {
       return res.status(400).json({ error: "No valid settings provided." });
+    }
+    if (data.platformDisabled !== undefined) {
+      data.maintenanceScheduledAt = null;
+      clearMaintenanceTimer();
     }
     res.json(await updateSettings(data));
   } catch (err) {
