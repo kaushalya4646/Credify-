@@ -213,6 +213,8 @@ This sends every request in order and prints each response status. Because place
 | Suite | Covers |
 | --- | --- |
 | `admin-my-settings.test.js` | The admin My Settings page: reachable from every admin page, Light / Dark / System apply and persist across reloads and sign-ins, each admin's setting is their own, System Settings is unaffected, and the page reads well in dark mode |
+| `maintenance-page.test.js` | The maintenance page and its optional "estimated back online" time: setting and validating the estimate, signed-in users sent to the page when maintenance starts, the live countdown, "back online shortly" once it passes, anonymous visitors, and "back online" when it's turned off. Takes about 3 minutes because it waits for real countdowns |
+| `maintenance-tabs.test.js` | Two tabs of one signed-in candidate: both go to the maintenance page when it starts; outside maintenance, signing out in one tab still sends the other to the login page |
 | `personal-settings.test.js` | The personal Settings page for candidates, recruiters and admins: name and notification preferences, password change confirmed by an emailed code, and Light / Dark / System themes |
 | `system-settings.test.js` | Admin System Settings: how each platform setting is enforced by the API, and the page itself (saving, scheduled maintenance, data cleanup, the maintenance page) |
 
