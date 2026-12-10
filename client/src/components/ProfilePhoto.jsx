@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import Avatar from "./Avatar";
+import ImageCropper from "./ImageCropper";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 // The signed-in user's own picture on a profile page, with a camera button to
-// upload a new one and a "Remove photo" link. Saving updates the signed-in user,
+// choose a new one (cropped to a square before it's uploaded) and a "Remove
+// photo" link. Saving updates the signed-in user,
 // so every header shows the change straight away. className sizes the circle
 // (as for Avatar).
 export default function ProfilePhoto({ name, className }) {
@@ -15,15 +17,26 @@ export default function ProfilePhoto({ name, className }) {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cropping, setCropping] = useState(null); // the picked file, while it's being cropped
   const avatarUrl = user?.avatarUrl;
 
-  async function upload(e) {
+  // A picked file: checked, then opened in the cropper (nothing is uploaded yet).
+  function pick(e) {
     const file = e.target.files?.[0];
     e.target.value = ""; // choosing the same file again still triggers a change
     if (!file) return;
     setError("");
-    // Checked here too for a quicker answer; the server has the final say.
+    // Checked here too for a quicker answer (and before cropping, so nobody crops a
+    // file that would be refused); the server has the final say.
     if (!TYPES.includes(file.type)) return setError("Choose a JPG, PNG or WebP image.");
+    if (file.size > MAX_BYTES) return setError("The picture must be 2 MB or smaller.");
+    setCropping(file);
+  }
+
+  // The cropped square from the cropper: uploaded as a JPEG.
+  async function upload(blob) {
+    setCropping(null);
+    const file = new File([blob], "avatar.jpg", { type: "image/jpeg" });
     if (file.size > MAX_BYTES) return setError("The picture must be 2 MB or smaller.");
     const form = new FormData();
     form.append("avatar", file);
@@ -76,7 +89,7 @@ export default function ProfilePhoto({ name, className }) {
           ref={inputRef}
           type="file"
           accept="image/png,image/jpeg,image/webp"
-          onChange={upload}
+          onChange={pick}
           className="hidden"
           data-testid="profile-photo-input"
         />
@@ -96,6 +109,7 @@ export default function ProfilePhoto({ name, className }) {
           {error}
         </p>
       )}
+      {cropping && <ImageCropper file={cropping} onCrop={upload} onCancel={() => setCropping(null)} />}
     </div>
   );
 }

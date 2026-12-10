@@ -28,16 +28,22 @@ const ADMIN_MSG = "Admin accounts don't have a phone number or social links.";
 const TYPE_MSG = "The profile picture must be a JPG, PNG or WebP image.";
 const SIZE_MSG = "The profile picture must be 2 MB or smaller.";
 
-// A size x size PNG with a diagonal gradient.
-function makePng(size, [r0, g0, b0], [r1, g1, b1]) {
+// A w x h PNG; px(x, y) gives each pixel's [r, g, b].
+function encodePng(w, h, px) {
   const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
-  const raw = Buffer.alloc(size * (size * 3 + 1));
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const t = (x + y) / (2 * size - 2); const o = y * (size * 3 + 1) + 1 + x * 3; raw[o] = r0 + (r1 - r0) * t; raw[o + 1] = g0 + (g1 - g0) * t; raw[o + 2] = b0 + (b1 - b0) * t; }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc(h * (w * 3 + 1));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; const [r, g, b] = px(x, y); raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
+// A size x size PNG with a diagonal gradient.
+const makePng = (size, [r0, g0, b0], [r1, g1, b1]) => encodePng(size, size, (x, y) => { const t = (x + y) / (2 * size - 2); return [r0 + (r1 - r0) * t, g0 + (g1 - g0) * t, b0 + (b1 - b0) * t]; });
+// A wide (2:1) PNG: red left half, blue right half. A square crop of the middle is
+// half and half; zoomed in and dragged fully right it's all red.
+const RED = [220, 30, 30], BLUE = [30, 60, 220];
+const makeWide = () => encodePng(400, 200, (x) => (x < 200 ? RED : BLUE));
 // Just the leading bytes the server checks, padded: enough for a JPG / WebP signature test.
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]);
 const WEBP = (() => { const b = Buffer.alloc(200); b.write("RIFF", 0, "ascii"); b.writeUInt32LE(192, 4); b.write("WEBPVP8 ", 8, "ascii"); return b; })();
@@ -99,17 +105,61 @@ async function browser(port, profile) {
 }
 
 // Checks one role's profile page picture control end to end. Returns the uploaded URL.
-async function pictureFlow(B, who, page, pngPath, gifPath) {
+async function pictureFlow(B, who, page, pngPath, gifPath, detailed = false) {
   await B.go(page);
   await B.waitFor(`!!document.querySelector('[data-testid=profile-photo]')`, 8000);
   check(`${who}: no picture yet, initials and an "Add profile photo" button`, (await B.ev(`!!document.querySelector('[data-testid=profile-photo] [data-testid=avatar-initials]') && !!document.querySelector('button[aria-label="Add profile photo"]')`)) && !(await B.ev(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Remove photo')`)));
   await B.chooseFile("[data-testid=profile-photo-input]", gifPath);
   const typeErr = await B.waitFor(`document.querySelector('[data-testid=profile-photo] [role=alert]')?.textContent`, 4000);
   check(`${who}: choosing a GIF shows "Choose a JPG, PNG or WebP image." and uploads nothing`, typeErr === "Choose a JPG, PNG or WebP image." && !(await prisma.user.findUnique({ where: { email: EMAILS[who] } })).avatarUrl, typeErr);
-  await B.chooseFile("[data-testid=profile-photo-input]", pngPath);
+  check(`${who}: a refused file doesn't open the crop screen`, !(await B.ev(`!!document.querySelector('[data-testid=image-cropper]')`)));
+  const openCropper = async () => {
+    await B.chooseFile("[data-testid=profile-photo-input]", pngPath);
+    return B.waitFor(`!!document.querySelector('[data-testid=image-cropper] img') && document.querySelector('[data-testid=image-cropper] img').naturalWidth > 0`, 6000);
+  };
+  const nothingUploaded = async () => !(await prisma.user.findUnique({ where: { email: EMAILS[who] } })).avatarUrl && !(await B.ev(`!!document.querySelector('[data-testid=profile-photo] [data-testid=avatar-image]')`));
+  check(`${who}: picking a PNG opens the crop screen (square, with a zoom slider) and uploads nothing yet`, (await openCropper()) && (await B.waitFor(`(() => { const a=document.querySelector('[data-testid=image-cropper] [data-testid=cropper]'); const r=a && a.getBoundingClientRect(); return !!document.getElementById('image-cropper-zoom') && !!r && r.width > 50 && Math.abs(r.width - r.height) < 2; })()`, 4000)) && (await nothingUploaded()));
+  await B.clickText("Cancel", `document.querySelector('[data-testid=image-cropper]')`);
+  check(`${who}: Cancel closes it and uploads nothing`, (await B.waitFor(`!document.querySelector('[data-testid=image-cropper]')`, 3000)) && (await nothingUploaded()));
+  if (detailed) {
+    check(`${who}: the same file can be picked again after cancelling`, await openCropper());
+    // Key presses and drags are fired in the page: in headless Chrome, real input
+    // (Input.dispatch*) stops arriving after a page load that follows signing in.
+    await B.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+    check(`${who}: Escape closes it and uploads nothing`, (await B.waitFor(`!document.querySelector('[data-testid=image-cropper]')`, 3000)) && (await nothingUploaded()));
+    await openCropper();
+    await B.ev(`document.querySelector('[data-testid=image-cropper]').parentElement.click(); true`);
+    check(`${who}: clicking outside closes it and uploads nothing`, (await B.waitFor(`!document.querySelector('[data-testid=image-cropper]')`, 3000)) && (await nothingUploaded()));
+  }
+  await openCropper();
+  if (detailed) {
+    // Zoom in with the slider, then drag the picture as far right as it goes: the
+    // square should then hold only the red left edge.
+    await B.setVal("#image-cropper-zoom", "2");
+    check(`${who}: the zoom slider zooms the picture`, !!(await B.waitFor(`/scale\\(2\\)/.test(document.querySelector('[data-testid=image-cropper] img').style.transform)`, 3000)), await B.ev(`document.querySelector('[data-testid=image-cropper] img').style.transform`));
+    const before = await B.ev(`document.querySelector('[data-testid=image-cropper] img').style.transform`);
+    await B.ev(`(async () => {
+      const box = document.querySelector('[data-testid=image-cropper] .reactEasyCrop_Container');
+      const r = box.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      const at = (type, dx, el) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, clientX: x + dx, clientY: y }));
+      at('mousedown', 0, box);
+      for (let i = 1; i <= 10; i++) { at('mousemove', i * 40, document); await new Promise(requestAnimationFrame); }
+      at('mouseup', 400, document);
+      return true;
+    })()`);
+    await sleep(400);
+    check(`${who}: dragging moves the picture`, (await B.ev(`document.querySelector('[data-testid=image-cropper] img').style.transform`)) !== before);
+  }
+  await B.clickText("Save", `document.querySelector('[data-testid=image-cropper]')`);
   const src = await B.waitFor(`(() => { const i=document.querySelector('[data-testid=profile-photo] [data-testid=avatar-image]'); return i && i.complete && i.naturalWidth > 0 ? i.getAttribute('src') : null; })()`, 8000);
   const stored = (await prisma.user.findUnique({ where: { email: EMAILS[who] } })).avatarUrl;
-  check(`${who}: uploading a PNG shows it on the page and saves it`, !!src && !!stored && src.endsWith(stored), `${src} / ${stored}`);
+  check(`${who}: Save closes the crop screen, uploads it and shows it on the page`, !!src && !!stored && src.endsWith(stored) && !(await B.ev(`!!document.querySelector('[data-testid=image-cropper]')`)), `${src} / ${stored}`);
+  // What was uploaded: a JPEG square, never the original wide PNG.
+  const shape = await B.ev(`new Promise((res) => { const i=new Image(); i.crossOrigin='anonymous'; i.onload=() => { const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; const x=c.getContext('2d'); x.drawImage(i,0,0); const at=(fx,fy)=>[...x.getImageData(Math.floor(fx*(c.width-1)),Math.floor(fy*(c.height-1)),1,1).data].slice(0,3); res({ w: c.width, h: c.height, spots: [at(0.05,0.5), at(0.5,0.5), at(0.95,0.5), at(0.5,0.05), at(0.5,0.95)] }); }; i.onerror=() => res(null); i.src=${JSON.stringify(src)}; })`);
+  const near = (p, c) => p.every((v, k) => Math.abs(v - c[k]) < 40);
+  check(`${who}: the upload is the cropped square as a JPEG`, /\.jpg$/.test(stored) && !!shape && shape.w === shape.h && shape.w <= 1024, `${stored} ${shape && shape.w + "x" + shape.h}`);
+  if (detailed) check(`${who}: it holds just the chosen part (all red: zoomed in and dragged to the left edge)`, !!shape && shape.spots.every((p) => near(p, RED)), JSON.stringify(shape?.spots));
+  else check(`${who}: the default crop is the middle square (red left, blue right)`, !!shape && near(shape.spots[0], RED) && near(shape.spots[2], BLUE), JSON.stringify(shape?.spots));
   check(`${who}: the error message is gone`, !(await B.ev(`!!document.querySelector('[data-testid=profile-photo] [role=alert]')`)));
   check(`${who}: the header picture changes at once (no reload)`, (await B.picture("header")) === src, await B.picture("header"));
   check(`${who}: the button now says "Change profile photo"`, await B.ev(`!!document.querySelector('button[aria-label="Change profile photo"]')`));
@@ -133,7 +183,7 @@ async function removeFlow(B, who) {
   const candProfile = await prisma.candidateProfile.findUnique({ where: { userId: by.candidate.id } });
   const recProfile = await prisma.recruiterProfile.findUnique({ where: { userId: by.recruiter.id } });
   const filesBefore = new Set(fs.readdirSync(AVATAR_DIR));
-  const png = path.join(OUT, "profile-photo.png"); fs.writeFileSync(png, makePng(96, [124, 58, 237], [249, 115, 22]));
+  const png = path.join(OUT, "profile-photo.png"); fs.writeFileSync(png, makeWide());
   const gif = path.join(OUT, "profile-photo.gif"); fs.writeFileSync(gif, Buffer.from("GIF89a" + "\0".repeat(40), "binary"));
   try {
     // Start every account without a picture or contact details.
@@ -216,7 +266,7 @@ async function removeFlow(B, who) {
     console.log("\n=== Candidate profile page");
     const C = await browser(9541, "chrome-photo-candidate");
     check("candidate signed in", await C.login(EMAILS.candidate, "/candidate/dashboard"));
-    const candSrc = await pictureFlow(C, "candidate", "/candidate/profile", png, gif);
+    const candSrc = await pictureFlow(C, "candidate", "/candidate/profile", png, gif, true);
     await C.go("/candidate/dashboard");
     check("candidate: the picture shows on another page (dashboard header)", (await C.waitFor(`(() => { const i=document.querySelector('header [data-testid=avatar-image]'); return i && i.complete && i.naturalWidth > 0 ? i.getAttribute('src') : null; })()`, 6000)) === candSrc);
     await C.go("/candidate/profile"); await C.waitFor(`!!document.querySelector('[data-testid=profile-photo]')`, 8000);
