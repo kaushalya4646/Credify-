@@ -219,6 +219,7 @@ This sends every request in order and prints each response status. Because place
 | `maintenance-schedule.test.js` | Scheduled maintenance: the 10 seconds to 12 hours limits, admin-only scheduling and cancelling, the automatic start locking people out exactly like turning maintenance on by hand, and in the browser the admin's countdown and the candidate's and recruiter's banners until they're sent to the maintenance page |
 | `maintenance-tabs.test.js` | Two tabs of one signed-in candidate: both go to the maintenance page when it starts; outside maintenance, signing out in one tab still sends the other to the login page |
 | `personal-settings.test.js` | The personal Settings page for candidates, recruiters and admins: name and notification preferences, password change confirmed by an emailed code, and Light / Dark / System themes |
+| `profile-photo-contact.test.js` | Profile pictures and contact details: uploading, replacing and removing a picture (JPG, PNG or WebP up to 2 MB, checked by the server), the picture showing in the header at once and on other people's lists, phone and LinkedIn/GitHub links for candidates and recruiters with their link rules, and admins having none |
 | `system-settings.test.js` | Admin System Settings: how each platform setting is enforced by the API, and the page itself (saving, data cleanup, the maintenance page) |
 
 **Running them**
