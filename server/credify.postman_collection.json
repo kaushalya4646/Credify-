@@ -1438,7 +1438,7 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/users/me/settings",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
-            "description": "Any signed-in role (swap the token): name, email (read-only), theme, the notification preferences (emailNotifications, pushNotifications, assessmentReminders, marketingEmails), twoFactorEnabled (read-only; changed through PUT /api/auth/2fa), phone, linkedinUrl, githubUrl and avatarUrl (read-only; changed through the profile picture requests below). Unset fields are null."
+            "description": "Any signed-in role (swap the token): name, email (read-only), theme, the notification preferences (emailNotifications, pushNotifications, assessmentReminders, marketingEmails), twoFactorEnabled (read-only; changed through PUT /api/auth/2fa), phone, linkedinUrl and githubUrl (candidates and recruiters only; always null for admins), and avatarUrl (read-only; changed through the profile picture requests below). Unset fields are null."
           }
         },
         {
@@ -1452,11 +1452,11 @@
               "mode": "raw",
               "raw": "{\"theme\": \"light\", \"emailNotifications\": true, \"marketingEmails\": false}"
             },
-            "description": "Warning: changes the signed-in user's real settings.\n\nSend any of: name, theme (light | dark | system), emailNotifications, pushNotifications, assessmentReminders, marketingEmails (booleans), phone, linkedinUrl, githubUrl. Only the fields sent change; returns the same shape as Get My Settings.\n\nphone: any text, no format rules (an empty string or null clears it). linkedinUrl must start with https://www.linkedin.com/ or https://linkedin.com/, githubUrl with https://github.com/ (case-insensitive); an empty string or null clears them, anything else is a 400 with a message saying which link is wrong."
+            "description": "Warning: changes the signed-in user's real settings.\n\nSend any of: name, theme (light | dark | system), emailNotifications, pushNotifications, assessmentReminders, marketingEmails (booleans), and, for candidates and recruiters only, phone, linkedinUrl, githubUrl. Only the fields sent change; returns the same shape as Get My Settings.\n\nAdmin accounts have no phone or social links: an admin request that includes phone, linkedinUrl or githubUrl at all (even null or \"\") is a 400 (\"Admin accounts don't have a phone number or social links.\") and nothing in it is saved.\n\nphone: any text, no format rules (an empty string or null clears it). linkedinUrl must start with https://www.linkedin.com/ or https://linkedin.com/, githubUrl with https://github.com/ (case-insensitive); an empty string or null clears them, anything else is a 400 with a message saying which link is wrong."
           }
         },
         {
-          "name": "Update My Phone and Links (any role)",
+          "name": "Update My Phone and Links (candidate or recruiter)",
           "request": {
             "method": "PUT",
             "url": "{{baseUrl}}/api/users/me/settings",
@@ -1466,7 +1466,7 @@
               "mode": "raw",
               "raw": "{\"phone\": \"+94 77 123 4567\", \"linkedinUrl\": \"https://www.linkedin.com/in/you\", \"githubUrl\": \"https://github.com/you\"}"
             },
-            "description": "Warning: changes the signed-in user's real contact details.\n\nThe shared contact details shown on every role's profile page (for recruiters, this is where the phone number now lives, not the recruiter profile). Same endpoint and rules as Update My Settings; send \"\" or null to clear one."
+            "description": "Warning: changes the signed-in user's real contact details.\n\nCandidates and recruiters only (swap in {{recruiterToken}} for a recruiter): the contact details shown on their profile pages (for recruiters, this is where the phone number now lives, not the recruiter profile). Same endpoint and rules as Update My Settings; send \"\" or null to clear one. With an admin token it's a 400: admin accounts have no phone or social links."
           }
         },
         {

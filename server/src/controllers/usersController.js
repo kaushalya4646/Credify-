@@ -20,6 +20,9 @@ const SETTINGS_SELECT = {
   githubUrl: true,
 };
 
+// Contact details for candidates and recruiters (admin accounts don't have them).
+const CONTACT_FIELDS = ["phone", "linkedinUrl", "githubUrl"];
+
 // Profile links: empty or null clears the link; anything else must be on the
 // right site.
 const LINK_FIELDS = {
@@ -60,11 +63,16 @@ async function getMySettings(req, res) {
 }
 
 // PUT /api/users/me/settings — name, theme, notification preferences, phone and
-// profile links; only the fields sent. Passwords go through
-// POST /api/auth/change-password, the picture through /api/users/me/avatar.
+// profile links (candidates and recruiters only); only the fields sent. Passwords
+// go through POST /api/auth/change-password, the picture through /api/users/me/avatar.
 async function updateMySettings(req, res) {
   try {
     const body = req.body || {};
+    // Admin accounts have no phone number or social links: refuse them outright
+    // rather than saving the rest of the request.
+    if (req.user.role === "ADMIN" && CONTACT_FIELDS.some((f) => body[f] !== undefined)) {
+      return res.status(400).json({ error: "Admin accounts don't have a phone number or social links." });
+    }
     const data = {};
     if (body.name !== undefined) {
       if (typeof body.name !== "string" || !body.name.trim()) {
