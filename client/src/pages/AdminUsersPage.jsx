@@ -593,7 +593,7 @@ export default function AdminUsersPage() {
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <Avatar name={viewingUser.name} avatarUrl={viewingUser.avatarUrl} className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-primary" />
+              <Avatar enlargeOnClick name={viewingUser.name} avatarUrl={viewingUser.avatarUrl} className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-primary" />
               <div>
                 <p className="text-sm font-semibold text-slate-900">
                   {viewingUser.name}

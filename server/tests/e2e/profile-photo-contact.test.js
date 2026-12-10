@@ -104,11 +104,35 @@ async function browser(port, profile) {
   return b;
 }
 
+// Clicking the enlargeable picture inside `scope` opens it large in the lightbox, and
+// Escape closes it (focus going back to the picture). all: also closing by clicking the
+// backdrop, the picture and ✕ (otherwise just the backdrop). staysOpen: something that
+// must still be on the page after each close (a dialog underneath).
+async function lightboxFlow(B, label, scope, expected, { all = false, staysOpen = null } = {}) {
+  const sel = JSON.stringify(`${scope} [data-testid=avatar-enlarge]`);
+  const open = async () => {
+    await B.ev(`(() => { const b=document.querySelector(${sel}); b.focus(); b.click(); return true; })()`); // a real click focuses the button too
+    return B.waitFor(`(() => { const i=document.querySelector('[data-testid=lightbox] img'); return i && i.complete && i.naturalWidth > 0 ? { src: i.getAttribute('src'), w: Math.round(i.getBoundingClientRect().width), h: Math.round(i.getBoundingClientRect().height), focus: document.activeElement?.getAttribute('aria-label'), label: document.querySelector('[data-testid=lightbox]').getAttribute('aria-label') } : null; })()`, 4000);
+  };
+  const closedOk = async () => !!(await B.waitFor(`!document.querySelector('[data-testid=lightbox]')`, 3000)) && (!staysOpen || (await B.ev(`!!document.querySelector(${JSON.stringify(staysOpen)})`)));
+  const ready = await B.waitFor(`(() => { const b=document.querySelector(${sel}); return !!b && !b.disabled && b.querySelector('[data-testid=avatar-image]')?.getAttribute('src') === ${JSON.stringify(expected)}; })()`, 6000);
+  const lb = ready && (await open());
+  check(`${label}: clicking the big picture opens it large, with focus on Close`, !!lb && lb.src === expected && lb.w >= 300 && lb.focus === "Close" && /^Profile picture/.test(lb.label), JSON.stringify(lb));
+  await B.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+  check(`${label}: Escape closes it${staysOpen ? " (the dialog underneath stays open)" : ""}, focus back on the picture`, (await closedOk()) && (await B.ev(`document.activeElement === document.querySelector(${sel})`)));
+  const closers = all ? [["clicking the backdrop", `document.querySelector('[data-testid=lightbox]').click()`], ["clicking the picture", `document.querySelector('[data-testid=lightbox] img').click()`], ["the ✕ button", `document.querySelector('[data-testid=lightbox] button[aria-label=Close]').click()`]] : [["clicking the backdrop", `document.querySelector('[data-testid=lightbox]').click()`]];
+  for (const [how, js] of closers) {
+    await open(); await B.ev(`${js}; true`);
+    check(`${label}: ${how} closes it${staysOpen ? " (the dialog underneath stays open)" : ""}`, await closedOk());
+  }
+}
+
 // Checks one role's profile page picture control end to end. Returns the uploaded URL.
 async function pictureFlow(B, who, page, pngPath, gifPath, detailed = false) {
   await B.go(page);
   await B.waitFor(`!!document.querySelector('[data-testid=profile-photo]')`, 8000);
   check(`${who}: no picture yet, initials and an "Add profile photo" button`, (await B.ev(`!!document.querySelector('[data-testid=profile-photo] [data-testid=avatar-initials]') && !!document.querySelector('button[aria-label="Add profile photo"]')`)) && !(await B.ev(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Remove photo')`)));
+  check(`${who}: initials can't be enlarged (not a button)`, !(await B.ev(`!!document.querySelector('[data-testid=avatar-enlarge]')`)));
   await B.chooseFile("[data-testid=profile-photo-input]", gifPath);
   const typeErr = await B.waitFor(`document.querySelector('[data-testid=profile-photo] [role=alert]')?.textContent`, 4000);
   check(`${who}: choosing a GIF shows "Choose a JPG, PNG or WebP image." and uploads nothing`, typeErr === "Choose a JPG, PNG or WebP image." && !(await prisma.user.findUnique({ where: { email: EMAILS[who] } })).avatarUrl, typeErr);
@@ -163,6 +187,11 @@ async function pictureFlow(B, who, page, pngPath, gifPath, detailed = false) {
   check(`${who}: the error message is gone`, !(await B.ev(`!!document.querySelector('[data-testid=profile-photo] [role=alert]')`)));
   check(`${who}: the header picture changes at once (no reload)`, (await B.picture("header")) === src, await B.picture("header"));
   check(`${who}: the button now says "Change profile photo"`, await B.ev(`!!document.querySelector('button[aria-label="Change profile photo"]')`));
+  await lightboxFlow(B, `${who}'s own picture`, "[data-testid=profile-photo]", src, { all: detailed });
+  const headerImg = `document.querySelector('header [data-testid=avatar-image]')`;
+  await B.ev(`${headerImg}.click(); true`); await sleep(400);
+  check(`${who}: the small header picture isn't enlargeable (no button, no lightbox on click)`, !(await B.ev(`!!${headerImg}.closest('[data-testid=avatar-enlarge]') || !!document.querySelector('[data-testid=lightbox]')`)));
+  await B.ev(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`); // closes the header menu
   await B.shot(`profile-photo-${who}.jpg`);
   await B.reload(); await B.waitFor(`!!document.querySelector('[data-testid=profile-photo]')`, 8000);
   check(`${who}: still there after a reload (page and header)`, (await B.waitFor(`(() => { const i=document.querySelector('[data-testid=profile-photo] [data-testid=avatar-image]'); return i && i.complete && i.naturalWidth > 0; })()`, 6000)) && (await B.picture("header")) === src);
@@ -295,6 +324,14 @@ async function removeFlow(B, who) {
     check("recruiter signed in", await R.login(EMAILS.recruiter, "/recruiter/dashboard"));
     await R.go(`/recruiter/candidates/${by.candidate.id}`);
     check("recruiter's view of the candidate shows the candidate's picture", (await R.waitFor(`(() => { const i=document.querySelector('main [data-testid=avatar-image]'); return i && i.complete && i.naturalWidth > 0 ? i.getAttribute('src') : null; })()`, 8000)) === candSrc);
+    await lightboxFlow(R, "recruiter's view of a candidate", "main", candSrc);
+    await R.go("/recruiter/find-candidates");
+    await R.waitFor(`!!document.querySelector('input[placeholder^="Search by name"]')`, 8000);
+    await R.setVal('input[placeholder^="Search by name"]', "Candidate Test");
+    await R.ev(`document.querySelector('input[placeholder^="Search by name"]').form.requestSubmit(); true`);
+    const best = await R.waitFor(`(() => { const h=[...document.querySelectorAll('main h2')].find(x => x.textContent.trim() === 'Candidate Test'); const b=h && h.closest('.p-8')?.querySelector('[data-testid=avatar-enlarge]'); return b ? document.querySelectorAll('main [data-testid=avatar-enlarge]').length : null; })()`, 8000);
+    check("Find Candidates: the best match's big picture is the only enlargeable one", best === 1, best);
+    await lightboxFlow(R, "Find Candidates best match", "main", candSrc);
     await pictureFlow(R, "recruiter", "/recruiter/profile", png, gif);
     await R.clickText("Edit information", `document.querySelector('section[aria-label="Recruiter information"]')`);
     await R.waitFor(`!!document.getElementById('edit-phone')`);
@@ -319,6 +356,15 @@ async function removeFlow(B, who) {
     check("admin signed in", await A.login(EMAILS.admin, "/admin/dashboard"));
     await A.go("/admin/users");
     check("admin Users page shows the candidate's picture", !!(await A.waitFor(`[...document.querySelectorAll('main [data-testid=avatar-image]')].some(i => i.complete && i.naturalWidth > 0 && i.getAttribute('src') === ${JSON.stringify(candSrc)})`, 8000)));
+    const thumb = `[...document.querySelectorAll('main table [data-testid=avatar-image]')].find(i => i.getAttribute('src') === ${JSON.stringify(candSrc)})`;
+    await A.ev(`${thumb}.click(); true`); await sleep(400);
+    check("admin Users list: thumbnails aren't enlargeable (no button, no lightbox on click)", !(await A.ev(`!!document.querySelector('main table [data-testid=avatar-enlarge]') || !!document.querySelector('[data-testid=lightbox]')`)));
+    await A.ev(`${thumb}.closest('tr').querySelector('[data-row-menu]').click(); true`);
+    await A.waitFor(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'View details')`, 3000);
+    await A.clickText("View details");
+    await lightboxFlow(A, "admin's user details", "body", candSrc, { staysOpen: "[data-testid=avatar-enlarge]" });
+    await A.ev(`document.querySelector('[data-testid=avatar-enlarge]').closest('.fixed').click(); true`);
+    check("admin's user details: closes as before", !!(await A.waitFor(`!document.querySelector('[data-testid=avatar-enlarge]')`, 3000)));
     await pictureFlow(A, "admin", "/admin/profile", png, gif);
     const card = await A.ev(`document.querySelector('section[aria-label=Profile]').innerText`);
     check("admin profile: no Phone or Links", !/\bPhone\b|\bLinks\b/.test(card) && !(await A.ev(`!!document.querySelector('[data-testid=profile-links]')`)));

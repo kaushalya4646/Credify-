@@ -215,7 +215,7 @@ export default function CandidateProfileRecruiterViewPage() {
               <>
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-start justify-between">
                   <div className="flex items-center gap-5">
-                    <Avatar name={profile.user.name} avatarUrl={profile.user.avatarUrl} className="w-24 h-24 rounded-full bg-blue-50 flex items-center justify-center text-3xl font-semibold text-primary" />
+                    <Avatar enlargeOnClick name={profile.user.name} avatarUrl={profile.user.avatarUrl} className="w-24 h-24 rounded-full bg-blue-50 flex items-center justify-center text-3xl font-semibold text-primary" />
                     <div>
                       <div className="flex items-center gap-3 mb-1">
                         <h2 className="text-2xl font-semibold text-slate-900">{profile.user.name}</h2>

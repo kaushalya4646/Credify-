@@ -67,7 +67,7 @@ export default function ProfilePhoto({ name, className }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1" data-testid="profile-photo">
       <div className="relative">
-        <Avatar name={name} avatarUrl={avatarUrl} className={className} />
+        <Avatar enlargeOnClick name={name} avatarUrl={avatarUrl} className={className} />
         <button
           type="button"
           onClick={() => inputRef.current?.click()}

@@ -487,7 +487,7 @@ export default function FindCandidatesPage() {
             <div className="bg-white rounded-2xl border border-slate-200 p-8">
               <div className="flex items-start justify-between mb-6">
                 <div className="flex items-center gap-4">
-                  <Avatar name={bestMatch.user.name} avatarUrl={bestMatch.user.avatarUrl} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
+                  <Avatar enlargeOnClick name={bestMatch.user.name} avatarUrl={bestMatch.user.avatarUrl} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-semibold text-slate-900">
