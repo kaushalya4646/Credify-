@@ -97,16 +97,6 @@ const filters = [
   { label: "Verified skills", param: "skillId" },
 ];
 
-function initials(name = "") {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 // Highest match first; candidates with no match (null) go last.
 function sortByMatch(list) {
   return [...list].sort((a, b) => {
@@ -497,9 +487,7 @@ export default function FindCandidatesPage() {
             <div className="bg-white rounded-2xl border border-slate-200 p-8">
               <div className="flex items-start justify-between mb-6">
                 <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary">
-                    {initials(bestMatch.user.name)}
-                  </div>
+                  <Avatar name={bestMatch.user.name} avatarUrl={bestMatch.user.avatarUrl} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-semibold text-slate-900">
@@ -595,9 +583,7 @@ export default function FindCandidatesPage() {
                 className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary">
-                    {initials(c.user.name)}
-                  </div>
+                  <Avatar name={c.user.name} avatarUrl={c.user.avatarUrl} className="w-12 h-12 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary" />
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-900 truncate">
                       {c.user.name}

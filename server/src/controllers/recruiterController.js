@@ -57,6 +57,7 @@ async function searchCandidates(req, res) {
           select: {
             id: true,
             name: true,
+            avatarUrl: true,
             skillVerifications: {
               where: { status: "Verified" },
               include: { skill: true },
@@ -82,7 +83,7 @@ async function searchCandidates(req, res) {
       const verified = p.user.skillVerifications;
       return {
         id: p.id,
-        user: { id: p.user.id, name: p.user.name },
+        user: { id: p.user.id, name: p.user.name, avatarUrl: p.user.avatarUrl },
         targetCareerRole: p.targetCareerRole
           ? { name: p.targetCareerRole.name }
           : null,
@@ -112,6 +113,7 @@ async function getCandidateProfile(req, res) {
             id: true,
             name: true,
             email: true,
+            avatarUrl: true,
             skillVerifications: { include: { skill: true } },
             attempts: {
               where: { status: "Completed" },

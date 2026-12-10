@@ -42,6 +42,7 @@ const candidateInclude = {
       id: true,
       name: true,
       email: true,
+      avatarUrl: true,
       candidateProfile: {
         select: {
           experienceYears: true,
@@ -80,7 +81,7 @@ function toSavedCandidate(row) {
   return {
     id: row.id,
     candidateUserId: c.id,
-    user: { id: c.id, name: c.name, email: c.email },
+    user: { id: c.id, name: c.name, email: c.email, avatarUrl: c.avatarUrl },
     targetCareerRole: profile.targetCareerRole
       ? { id: profile.targetCareerRole.id, name: profile.targetCareerRole.name }
       : null,

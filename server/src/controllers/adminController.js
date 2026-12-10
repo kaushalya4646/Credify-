@@ -16,6 +16,7 @@ async function getAllUsers(req, res) {
         isActive: true,
         emailVerified: true,
         createdAt: true,
+        avatarUrl: true,
         candidateProfile: {
           select: {
             targetCareerRole: { select: { name: true } },
@@ -38,6 +39,7 @@ async function getAllUsers(req, res) {
       careerRole: u.candidateProfile?.targetCareerRole?.name || null,
       verified: u.skillVerifications.some((v) => v.status === "Verified"), // has a verified skill
       emailVerified: u.emailVerified,
+      avatarUrl: u.avatarUrl,
     }));
 
     res.json(result);
@@ -384,7 +386,7 @@ async function getDashboard(req, res) {
       prisma.user.findMany({
         orderBy: { createdAt: "desc" },
         take: 10,
-        select: { id: true, name: true, role: true, createdAt: true, isActive: true },
+        select: { id: true, name: true, role: true, createdAt: true, isActive: true, avatarUrl: true },
       }),
       prisma.user.count({ where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } }),
       prisma.user.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } }),

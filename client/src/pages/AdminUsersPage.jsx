@@ -108,16 +108,6 @@ function roleLabel(role) {
   return role.charAt(0) + role.slice(1).toLowerCase();
 }
 
-function initialsFor(name) {
-  if (!name) return "?";
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 function matchesRegistrationDate(createdAt, filterValue, today) {
   if (filterValue === "Registration date") return true;
   const date = new Date(createdAt);
@@ -479,9 +469,7 @@ export default function AdminUsersPage() {
                     {filteredUsers.map((u, i) => (
                       <tr key={u.id} className="border-t border-slate-100">
                         <td className="py-3 flex items-center gap-2 font-semibold text-slate-900">
-                          <span className="w-7 h-7 rounded-full bg-blue-50 text-primary text-[10px] font-semibold flex items-center justify-center">
-                            {initialsFor(u.name)}
-                          </span>
+                          <Avatar name={u.name} avatarUrl={u.avatarUrl} className="w-7 h-7 rounded-full bg-blue-50 text-primary text-[10px] font-semibold flex items-center justify-center" />
                           {u.name}
                         </td>
                         <td className="text-slate-600">{u.email}</td>
@@ -605,9 +593,7 @@ export default function AdminUsersPage() {
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-primary">
-                {initialsFor(viewingUser.name)}
-              </div>
+              <Avatar name={viewingUser.name} avatarUrl={viewingUser.avatarUrl} className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-primary" />
               <div>
                 <p className="text-sm font-semibold text-slate-900">
                   {viewingUser.name}

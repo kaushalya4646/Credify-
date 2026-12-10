@@ -23,10 +23,6 @@ const navItems = [
 
 const ROLE_LABELS = { CANDIDATE: "Candidate", RECRUITER: "Recruiter", ADMIN: "Admin" };
 
-function initials(name = "") {
-  return name.split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase();
-}
-
 function formatNumber(n) {
   return Number(n ?? 0).toLocaleString();
 }
@@ -316,9 +312,7 @@ export default function AdminDashboardPage() {
                       <tr key={u.id} className="border-t border-slate-100">
                         <td className="py-3">
                           <span className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-blue-50 text-primary text-[10px] font-semibold flex items-center justify-center">
-                              {initials(u.name)}
-                            </span>
+                            <Avatar name={u.name} avatarUrl={u.avatarUrl} className="w-6 h-6 rounded-full bg-blue-50 text-primary text-[10px] font-semibold flex items-center justify-center" />
                             {u.name}
                           </span>
                         </td>

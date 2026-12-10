@@ -127,15 +127,6 @@ const defaultFilters = {
   dateSavedBucket: "",
 };
 
-function initials(name) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join("");
-}
-
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
@@ -495,9 +486,7 @@ export default function SavedCandidatesPage() {
                     className="border border-slate-200 rounded-2xl p-5 flex flex-col"
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-12 h-12 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary">
-                        {initials(c.user.name)}
-                      </div>
+                      <Avatar name={c.user.name} avatarUrl={c.user.avatarUrl} className="w-12 h-12 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary" />
                       <div className="min-w-0 flex-1">
                         <Link to={`/recruiter/candidates/${c.candidateUserId}`} className="font-semibold text-slate-900 hover:text-primary">
                           {c.user.name}
@@ -564,9 +553,7 @@ export default function SavedCandidatesPage() {
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                 {candidates.map((c) => (
                   <div key={c.candidateUserId} data-candidate-id={c.candidateUserId} className="flex items-center gap-4 p-4">
-                    <div className="w-11 h-11 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary">
-                      {initials(c.user.name)}
-                    </div>
+                    <Avatar name={c.user.name} avatarUrl={c.user.avatarUrl} className="w-11 h-11 shrink-0 rounded-full bg-blue-50 flex items-center justify-center font-semibold text-primary" />
                     <div className="w-48 shrink-0">
                       <Link to={`/recruiter/candidates/${c.candidateUserId}`} className="font-semibold text-slate-900 text-sm hover:text-primary">
                         {c.user.name}
