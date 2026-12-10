@@ -37,7 +37,7 @@ function AdminSidebar() {
       <p className="mb-2 mt-6 px-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
         Admin workspace
       </p>
-      <nav className="space-y-1">
+      <nav className="flex-1 space-y-1">
         {navItems.map((item) => {
           const active = location.pathname === item.path;
           return (

@@ -147,7 +147,7 @@ export default function AdminMySettingsPage() {
         </header>
 
         <main className="p-10">
-          <div className="max-w-2xl" data-testid="admin-my-settings">
+          <div className="max-w-2xl mx-auto" data-testid="admin-my-settings">
             {!form && !loadError && <p className="py-10 text-center text-sm text-slate-500">Loading your settings…</p>}
             {loadError && <p className="py-10 text-center text-sm text-red-600">{loadError}</p>}
 
