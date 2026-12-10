@@ -39,6 +39,11 @@ model User {
   // email (emailVerified goes back to false), so "never verified" is
   // emailVerifiedAt = null: that's what the expired-data cleanup looks for.
   emailVerifiedAt     DateTime?
+  // Shared profile details for every role
+  avatarUrl           String?  // public path, e.g. /uploads/avatars/<file>
+  phone               String?
+  linkedinUrl         String?
+  githubUrl           String?
   createdAt    DateTime @default(now())
   candidateProfile CandidateProfile?
   recruiterProfile RecruiterProfile?
@@ -94,7 +99,6 @@ model RecruiterProfile {
   userId         String   @unique
   user           User     @relation(fields: [userId], references: [id])
   jobTitle        String?
-  phone           String?
   experienceYears Int?
   location        String?
   companyName     String?
