@@ -8,6 +8,9 @@ import { api } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import HomeLink from "../components/HomeLink";
 import Avatar from "../components/Avatar";
+import ProfilePhoto from "../components/ProfilePhoto";
+import ProfileLinks from "../components/ProfileLinks";
+import { CONTACT_FIELDS, pickContact, contactBody } from "../utils/contactDetails";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -95,7 +98,7 @@ function Modal({ title, onClose, children }) {
 // Which profile fields each edit modal covers.
 const MODAL_FIELDS = {
   profile: ["name", "jobTitle", "companyName", "location"],
-  recruiterInfo: ["name", "jobTitle", "companyName", "phone", "location", "experienceYears"],
+  recruiterInfo: ["name", "jobTitle", "companyName", "phone", "location", "experienceYears", "linkedinUrl", "githubUrl"],
   companyInfo: ["companyName", "industry", "companySize", "companyLocation", "companyWebsite"],
 };
 const MODAL_TITLES = {
@@ -109,6 +112,8 @@ const FIELD_LABELS = {
   companyName: "Company",
   location: "Location",
   phone: "Phone",
+  linkedinUrl: "LinkedIn",
+  githubUrl: "GitHub",
   experienceYears: "Experience (years)",
   industry: "Industry",
   companySize: "Company size",
@@ -119,8 +124,10 @@ const FIELD_PLACEHOLDERS = {
   companySize: "e.g. 25–100 employees",
   companyWebsite: "e.g. www.example.com",
   experienceYears: "0–80",
+  linkedinUrl: "https://www.linkedin.com/in/you",
+  githubUrl: "https://github.com/you",
 };
-const WIDE_FIELDS = ["experienceYears", "companyWebsite"];
+const WIDE_FIELDS = ["experienceYears", "companyWebsite", "linkedinUrl", "githubUrl"];
 
 // Websites are stored as typed; add a scheme for the link if there isn't one.
 function websiteHref(url) {
@@ -155,6 +162,8 @@ export default function RecruiterProfilePage() {
   const [modalError, setModalError] = useState("");
   const [saving, setSaving] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState("");
+  // Phone, LinkedIn and GitHub live on the user, not the recruiter profile.
+  const [contact, setContact] = useState(pickContact(null));
 
   useEffect(() => {
     api
@@ -165,12 +174,19 @@ export default function RecruiterProfilePage() {
         setLoadError(err.message || "Could not load your profile.");
       })
       .finally(() => setLoading(false));
+    api
+      .get("/api/users/me/settings")
+      .then((settings) => setContact(pickContact(settings)))
+      .catch((err) => console.error("Failed to load your contact details:", err));
   }, []);
 
   function openEditor(name) {
     setForm(
       Object.fromEntries(
-        MODAL_FIELDS[name].map((f) => [f, data[f] == null ? "" : String(data[f])]),
+        MODAL_FIELDS[name].map((f) => {
+          const value = CONTACT_FIELDS.includes(f) ? contact[f] : data[f];
+          return [f, value == null ? "" : String(value)];
+        }),
       ),
     );
     setModalError("");
@@ -182,11 +198,17 @@ export default function RecruiterProfilePage() {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  // Sends only the fields the open modal covers; "" clears a field.
+  // Sends only the fields the open modal covers; "" clears a field. Phone and
+  // the links go to the user's settings, the rest to the recruiter profile.
   async function saveModal(e) {
     e.preventDefault();
     const body = {};
+    const contactValues = {};
     for (const field of MODAL_FIELDS[openModal]) {
+      if (CONTACT_FIELDS.includes(field)) {
+        contactValues[field] = form[field];
+        continue;
+      }
       const value = form[field].trim();
       if (field === "name" && !value) return setModalError("Full name can't be empty.");
       if (field === "experienceYears") {
@@ -205,6 +227,11 @@ export default function RecruiterProfilePage() {
     }
     setSaving(true);
     try {
+      // Contact details first: if the server rejects a link, nothing is saved
+      // and its message shows in the modal.
+      if (Object.keys(contactValues).length) {
+        setContact(pickContact(await api.put("/api/users/me/settings", contactBody(contactValues))));
+      }
       setData(await api.put("/api/recruiter/me/profile", body));
       setOpenModal(null);
     } catch (err) {
@@ -353,7 +380,7 @@ export default function RecruiterProfilePage() {
             <>
               <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-center justify-between">
                 <div className="flex items-center gap-5">
-                  <Avatar name={data.name} avatarUrl={currentUser?.avatarUrl} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
+                  <ProfilePhoto name={data.name} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
                   <div>
                     <h2 className="text-2xl font-semibold text-slate-900 mb-1">{data.name}</h2>
                     <p className="text-slate-500">{data.jobTitle || "Job title not added"}</p>
@@ -388,13 +415,21 @@ export default function RecruiterProfilePage() {
                     <InfoItem label="Job title" value={data.jobTitle} />
                     <InfoItem label="Company" value={data.companyName} />
                     <InfoItem label="Work email" value={data.email} accent />
-                    <InfoItem label="Phone" value={data.phone} />
+                    <InfoItem label="Phone" value={contact.phone} />
                     <InfoItem label="Location" value={data.location} />
                     <InfoItem
                       label="Experience"
                       value={data.experienceYears == null ? null : `${data.experienceYears} year${data.experienceYears === 1 ? "" : "s"}`}
                       wide
                     />
+                    <div className="col-span-2">
+                      <p className="text-xs text-slate-500 mb-1">Links</p>
+                      {contact.linkedinUrl || contact.githubUrl ? (
+                        <ProfileLinks linkedinUrl={contact.linkedinUrl} githubUrl={contact.githubUrl} />
+                      ) : (
+                        <p className="text-slate-400">Not provided</p>
+                      )}
+                    </div>
                   </div>
                 </section>
 

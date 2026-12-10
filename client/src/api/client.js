@@ -128,10 +128,30 @@ async function download(path) {
   return filename;
 }
 
+// Sends a multipart form (e.g. a file upload). The browser sets the
+// Content-Type, with the boundary between the parts.
+async function upload(path, formData) {
+  const token = getToken();
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // no JSON body
+  }
+  if (!response.ok) failRequest(data, token, response.status);
+  return data;
+}
+
 export const api = {
   get: (path) => request("GET", path),
   post: (path, body) => request("POST", path, body),
   put: (path, body) => request("PUT", path, body),
   delete: (path, body) => request("DELETE", path, body),
+  upload,
   download,
 };

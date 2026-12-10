@@ -7,6 +7,9 @@ import { api, LOGIN_NOTICE_KEY } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import HomeLink from "../components/HomeLink";
 import Avatar from "../components/Avatar";
+import ProfilePhoto from "../components/ProfilePhoto";
+import ProfileLinks from "../components/ProfileLinks";
+import { pickContact, contactBody } from "../utils/contactDetails";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -19,7 +22,7 @@ const navItems = [
 
 
 function emptyAbout() {
-  return { bio: "", careerInterests: "", education: "", technicalSkills: "", links: "" };
+  return { bio: "", careerInterests: "", education: "", technicalSkills: "", links: "", linkedinUrl: "", githubUrl: "" };
 }
 
 // Comma- (or newline-) separated text -> trimmed, non-empty, unique items.
@@ -152,6 +155,8 @@ export default function CandidateProfilePage() {
   const [editingCertification, setEditingCertification] = useState(null); // { id, name }
   const [visibilityDraft, setVisibilityDraft] = useState("public");
   const [pageNotice, setPageNotice] = useState(""); // e.g. after a password change (the modal closes)
+  // Phone, LinkedIn and GitHub live on the user, not the candidate profile.
+  const [contact, setContact] = useState(pickContact(null));
 
   async function loadProfile() {
     try {
@@ -167,6 +172,10 @@ export default function CandidateProfilePage() {
 
   useEffect(() => {
     loadProfile();
+    api
+      .get("/api/users/me/settings")
+      .then((settings) => setContact(pickContact(settings)))
+      .catch((err) => console.error("Failed to load your links:", err));
   }, []);
 
   const displayName = me?.name || "";
@@ -188,6 +197,8 @@ export default function CandidateProfilePage() {
         education: me.education ?? "",
         technicalSkills: me.technicalSkills ?? "",
         links: me.links ?? "",
+        linkedinUrl: contact.linkedinUrl,
+        githubUrl: contact.githubUrl,
       });
     }
     if (name === "projects") {
@@ -234,14 +245,22 @@ export default function CandidateProfilePage() {
     // technicalSkills is stored as comma-separated text; tidy the spacing.
     const technicalSkills = splitList(aboutDraft.technicalSkills).join(", ");
     run(
-      () =>
-        api.put("/api/candidates/me", {
+      async () => {
+        // LinkedIn and GitHub first: if the server rejects one, nothing is saved
+        // and its message shows in the modal.
+        const settings = await api.put(
+          "/api/users/me/settings",
+          contactBody({ linkedinUrl: aboutDraft.linkedinUrl, githubUrl: aboutDraft.githubUrl }),
+        );
+        setContact(pickContact(settings));
+        return api.put("/api/candidates/me", {
           bio: aboutDraft.bio,
           careerInterests: aboutDraft.careerInterests,
           education: aboutDraft.education,
           technicalSkills,
           links: aboutDraft.links,
-        }),
+        });
+      },
       { close: true },
     );
   }
@@ -543,7 +562,7 @@ export default function CandidateProfilePage() {
               <div className="rounded-xl border border-gray-200 bg-white p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-4">
-                    <Avatar name={me.name} avatarUrl={currentUser?.avatarUrl} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF] text-xl font-semibold text-primary" />
+                    <ProfilePhoto name={me.name} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF] text-xl font-semibold text-primary" />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-xl font-bold text-gray-900">{me.name}</h2>
@@ -638,6 +657,7 @@ export default function CandidateProfilePage() {
                   <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-400">
                     Links
                   </p>
+                  <ProfileLinks linkedinUrl={contact.linkedinUrl} githubUrl={contact.githubUrl} className="mt-2" />
                   {links.length > 0 ? (
                     <ul className="mt-2 space-y-1">
                       {links.map((l) => (
@@ -654,7 +674,7 @@ export default function CandidateProfilePage() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-gray-400">Not added yet</p>
+                    !contact.linkedinUrl && !contact.githubUrl && <p className="mt-2 text-sm text-gray-400">Not added yet</p>
                   )}
                 </div>
 
@@ -920,7 +940,9 @@ export default function CandidateProfilePage() {
               ["careerInterests", "Career interests", "input", "e.g. Cloud infrastructure"],
               ["education", "Education", "input", "e.g. BSc in Computer Science"],
               ["technicalSkills", "Technical skills", "input", "Comma-separated, e.g. Docker, PostgreSQL, Git"],
-              ["links", "Links", "input", "Comma-separated, e.g. github.com/you, linkedin.com/in/you"],
+              ["links", "Links", "input", "Comma-separated, e.g. a portfolio or blog"],
+              ["linkedinUrl", "LinkedIn", "input", "https://www.linkedin.com/in/you"],
+              ["githubUrl", "GitHub", "input", "https://github.com/you"],
             ].map(([field, label, kind, placeholder]) => (
               <div key={field}>
                 <label htmlFor={`about-${field}`} className="block text-xs font-semibold text-gray-700 mb-1.5">{label}</label>

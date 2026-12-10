@@ -10,6 +10,9 @@ import TwoFactorToggle from "../components/TwoFactorToggle";
 import HomeLink from "../components/HomeLink";
 import AdminAccountNav from "../components/AdminAccountNav";
 import Avatar from "../components/Avatar";
+import ProfilePhoto from "../components/ProfilePhoto";
+import ProfileLinks from "../components/ProfileLinks";
+import { pickContact, contactBody } from "../utils/contactDetails";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -98,6 +101,12 @@ function Modal({ title, onClose, children }) {
 }
 
 const ROLE_LABELS = { ADMIN: "Admin", RECRUITER: "Recruiter", CANDIDATE: "Candidate" };
+// Contact fields in the Edit profile modal: [field, label, placeholder].
+const CONTACT_INPUTS = [
+  ["phone", "Phone", ""],
+  ["linkedinUrl", "LinkedIn", "https://www.linkedin.com/in/you"],
+  ["githubUrl", "GitHub", "https://github.com/you"],
+];
 
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -109,6 +118,9 @@ export default function AdminProfilePage() {
   const [loadError, setLoadError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
+  // Phone, LinkedIn and GitHub live in the user's settings (GET/PUT /api/users/me/settings).
+  const [contact, setContact] = useState(pickContact(null));
+  const [contactDraft, setContactDraft] = useState(pickContact(null));
   const [profileError, setProfileError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -144,6 +156,10 @@ export default function AdminProfilePage() {
         setLoadError(err.message || "Could not load your profile.");
       })
       .finally(() => setLoading(false));
+    api
+      .get("/api/users/me/settings")
+      .then((settings) => setContact(pickContact(settings)))
+      .catch((err) => console.error("Failed to load your contact details:", err));
   }, []);
 
   function flashSaved(message) {
@@ -151,9 +167,10 @@ export default function AdminProfilePage() {
     setTimeout(() => setSavedMessage(""), 3000);
   }
 
-  // ---- Edit profile (name only; the email is the sign-in email) ----
+  // ---- Edit profile (name and contact details; the email is the sign-in email) ----
   function openEditProfile() {
     setNameDraft(profile.name);
+    setContactDraft(contact);
     setProfileError("");
     setEditingProfile(true);
   }
@@ -163,6 +180,9 @@ export default function AdminProfilePage() {
     if (!nameDraft.trim()) return setProfileError("Full name can't be empty.");
     setSavingProfile(true);
     try {
+      // Contact details first: if the server rejects a link, nothing is saved
+      // and its message shows in the modal.
+      setContact(pickContact(await api.put("/api/users/me/settings", contactBody(contactDraft))));
       setProfile(await api.put("/api/admin/me/profile", { name: nameDraft }));
       setEditingProfile(false);
       flashSaved("Profile updated.");
@@ -325,7 +345,7 @@ export default function AdminProfilePage() {
             <section aria-label="Profile" className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-4">
-                  <Avatar name={profile.name} avatarUrl={currentUser?.avatarUrl} className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-semibold text-primary" />
+                  <ProfilePhoto name={profile.name} className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-semibold text-primary" />
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900">
                       {profile.name}
@@ -356,6 +376,22 @@ export default function AdminProfilePage() {
                   <p className="text-sm font-medium text-slate-900">
                     {formatDate(profile.createdAt)}
                   </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-1">Phone</p>
+                  {contact.phone ? (
+                    <p className="text-sm font-medium text-slate-900 break-words">{contact.phone}</p>
+                  ) : (
+                    <p className="text-sm text-slate-400">Not provided</p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-1">Links</p>
+                  {contact.linkedinUrl || contact.githubUrl ? (
+                    <ProfileLinks linkedinUrl={contact.linkedinUrl} githubUrl={contact.githubUrl} />
+                  ) : (
+                    <p className="text-sm text-slate-400">Not provided</p>
+                  )}
                 </div>
               </div>
             </section>
@@ -406,6 +442,23 @@ export default function AdminProfilePage() {
               <p className="px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-600">{profile.email}</p>
               <p className="mt-1 text-xs text-slate-500">This is your sign-in email and can't be changed here.</p>
             </div>
+            {CONTACT_INPUTS.map(([field, label, placeholder]) => (
+              <div key={field}>
+                <label htmlFor={`admin-${field}`} className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {label}
+                </label>
+                <input
+                  id={`admin-${field}`}
+                  value={contactDraft[field]}
+                  placeholder={placeholder}
+                  onChange={(e) => {
+                    setProfileError("");
+                    setContactDraft((c) => ({ ...c, [field]: e.target.value }));
+                  }}
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+            ))}
             {profileError && (
               <p role="alert" className="text-sm text-red-600">{profileError}</p>
             )}
