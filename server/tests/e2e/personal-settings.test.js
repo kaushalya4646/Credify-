@@ -37,7 +37,7 @@ const DARK_CARD = "rgb(17, 24, 39)", WHITE = "rgb(255, 255, 255)";
     const tok = ld.token;
     check("Login response now includes the theme", ls === 200 && ld.user.theme === originals["candidate@test.com"].theme);
     const [gs, gd] = await call("GET", "/users/me/settings", tok);
-    check("GET returns name, email, the five preferences and the read-only 2FA status (nothing else)", gs === 200 && JSON.stringify(Object.keys(gd).sort()) === JSON.stringify(["assessmentReminders", "email", "emailNotifications", "marketingEmails", "name", "pushNotifications", "theme", "twoFactorEnabled"]), Object.keys(gd).sort().join(","));
+    check("GET returns name, email, the five preferences, the read-only 2FA status and the shared profile fields (nothing else)", gs === 200 && JSON.stringify(Object.keys(gd).sort()) === JSON.stringify(["assessmentReminders", "avatarUrl", "email", "emailNotifications", "githubUrl", "linkedinUrl", "marketingEmails", "name", "phone", "pushNotifications", "theme", "twoFactorEnabled"]), Object.keys(gd).sort().join(","));
     const bad = await Promise.all([{ theme: "purple" }, { emailNotifications: "yes" }, { name: "  " }, {}, { email: "x@y.com" }].map((b) => call("PUT", "/users/me/settings", tok, b)));
     check("Invalid updates -> 400 (bad theme, non-boolean flag, blank name, nothing to update, email only)", bad.every(([s]) => s === 400), bad.map(([, d]) => d.error).join(" | "));
     check("Logged out -> 401", (await call("GET", "/users/me/settings"))[0] === 401);

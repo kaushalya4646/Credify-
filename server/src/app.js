@@ -1,3 +1,4 @@
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const authRoutes = require("./routes/authRoutes");
@@ -18,11 +19,15 @@ const contentRoutes = require("./routes/contentRoutes");
 const { submissionsRouter: marketingSubmissionsRoutes, verifyRouter: verifyRoutes } = require("./routes/marketingRoutes");
 const { optionalAuth } = require("./middleware/authMiddleware");
 const { getMaintenanceStatus } = require("./controllers/maintenanceController");
+require("./lib/uploads"); // creates server/uploads/avatars/ if it's missing
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+// Uploaded files (profile pictures), loaded directly by the browser.
+app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });

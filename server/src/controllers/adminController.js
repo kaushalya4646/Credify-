@@ -236,7 +236,6 @@ const CANDIDATE_CONTENT_FIELDS = {
 // Recruiter profiles only hold company details (there's no saved-candidates table).
 const RECRUITER_CONTENT_FIELDS = {
   jobTitle: "job title",
-  phone: "phone",
   experienceYears: "experience",
   location: "location",
   companyName: "company name",

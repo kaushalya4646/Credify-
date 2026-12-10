@@ -3,7 +3,6 @@ const prisma = require("../lib/prisma");
 // Free-text profile fields; an empty string clears a field to null.
 const TEXT_FIELDS = [
   "jobTitle",
-  "phone",
   "location",
   "companyName",
   "industry",
