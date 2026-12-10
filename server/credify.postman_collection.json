@@ -877,7 +877,7 @@
               "mode": "raw",
               "raw": "{\"name\": \"Recruiter Test\", \"jobTitle\": \"Talent Lead\", \"companyName\": \"Acme Labs\", \"experienceYears\": 5}"
             },
-            "description": "Warning: changes the recruiter's real profile.\n\nUpdates only the fields sent: name, jobTitle, phone, experienceYears (0-80 or null), location, companyName, industry, companySize, companyWebsite, companyLocation. An empty string clears a text field."
+            "description": "Warning: changes the recruiter's real profile.\n\nUpdates only the fields sent: name, jobTitle, experienceYears (0-80 or null), location, companyName, industry, companySize, companyWebsite, companyLocation. An empty string clears a text field. Phone is no longer part of the recruiter profile: it's set through PUT /api/users/me/settings."
           }
         }
       ]
@@ -1438,7 +1438,7 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/users/me/settings",
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
-            "description": "Any signed-in role (swap the token): name, email (read-only), theme and the notification preferences."
+            "description": "Any signed-in role (swap the token): name, email (read-only), theme, the notification preferences (emailNotifications, pushNotifications, assessmentReminders, marketingEmails), twoFactorEnabled (read-only; changed through PUT /api/auth/2fa), phone, linkedinUrl, githubUrl and avatarUrl (read-only; changed through the profile picture requests below). Unset fields are null."
           }
         },
         {
@@ -1452,7 +1452,43 @@
               "mode": "raw",
               "raw": "{\"theme\": \"light\", \"emailNotifications\": true, \"marketingEmails\": false}"
             },
-            "description": "Warning: changes the signed-in user's real settings.\n\nSend any of: name, theme (light | dark | system), emailNotifications, pushNotifications, assessmentReminders, marketingEmails (booleans)."
+            "description": "Warning: changes the signed-in user's real settings.\n\nSend any of: name, theme (light | dark | system), emailNotifications, pushNotifications, assessmentReminders, marketingEmails (booleans), phone, linkedinUrl, githubUrl. Only the fields sent change; returns the same shape as Get My Settings.\n\nphone: any text, no format rules (an empty string or null clears it). linkedinUrl must start with https://www.linkedin.com/ or https://linkedin.com/, githubUrl with https://github.com/ (case-insensitive); an empty string or null clears them, anything else is a 400 with a message saying which link is wrong."
+          }
+        },
+        {
+          "name": "Update My Phone and Links (any role)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/users/me/settings",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"+94 77 123 4567\", \"linkedinUrl\": \"https://www.linkedin.com/in/you\", \"githubUrl\": \"https://github.com/you\"}"
+            },
+            "description": "Warning: changes the signed-in user's real contact details.\n\nThe shared contact details shown on every role's profile page (for recruiters, this is where the phone number now lives, not the recruiter profile). Same endpoint and rules as Update My Settings; send \"\" or null to clear one."
+          }
+        },
+        {
+          "name": "Upload Profile Picture (any role)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/users/me/avatar",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "avatar", "type": "file", "src": "" }]
+            },
+            "description": "Warning: replaces the signed-in user's real profile picture.\n\nMultipart form with one image in the \"avatar\" field: choose the file in the Body tab. JPG, JPEG, PNG or WebP only (checked by the file's contents as well as its name), up to 2 MB. Saved as /uploads/avatars/<userId>-<timestamp>.<ext>; the previous picture is deleted. Returns the settings (as Get My Settings) with the new avatarUrl; the picture itself loads from {{baseUrl}}<avatarUrl>.\n\n400 for no file, the wrong field name, another file type or over 2 MB."
+          }
+        },
+        {
+          "name": "Remove Profile Picture (any role)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/users/me/avatar",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{candidateToken}}" }] },
+            "description": "Warning: removes the signed-in user's real profile picture.\n\nDeletes the file and sets avatarUrl back to null (fine if there's no picture). Returns the settings, as Get My Settings."
           }
         }
       ]
