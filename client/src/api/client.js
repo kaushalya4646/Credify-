@@ -1,5 +1,12 @@
 const BASE_URL = import.meta.env.VITE_API_URL;
 
+// Full address of a file the API serves, e.g. a profile picture's
+// "/uploads/avatars/..." path. Full URLs are returned as they are.
+export function apiFileUrl(path) {
+  if (!path || /^https?:\/\//i.test(path)) return path;
+  return `${BASE_URL}${path}`;
+}
+
 function getToken() {
   return localStorage.getItem("credify_token");
 }

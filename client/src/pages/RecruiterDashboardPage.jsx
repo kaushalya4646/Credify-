@@ -4,7 +4,9 @@ import { Link, useLocation } from "react-router-dom";
 import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import HomeLink from "../components/HomeLink";
+import Avatar from "../components/Avatar";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -62,15 +64,6 @@ function RecruiterSidebar() {
   );
 }
 
-function initials(name) {
-  return (name || "")
-    .split(/s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join("");
-}
-
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
@@ -122,6 +115,7 @@ export default function RecruiterDashboardPage() {
   const now = new Date();
   const activeJobs = jobs.filter((j) => j.status === "Active"); // already newest first
   const displayName = profile?.name || "";
+  const { user: currentUser } = useAuth(); // for the header picture
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -212,9 +206,7 @@ export default function RecruiterDashboardPage() {
                 onClick={() => toggleMenu("profile")}
                 className="flex items-center gap-2"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  {initials(displayName)}
-                </div>
+                <Avatar name={displayName} avatarUrl={currentUser?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary" />
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
                   {displayName}
                 </span>

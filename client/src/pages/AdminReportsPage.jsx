@@ -3,10 +3,10 @@ import { useState, useRef, useEffect } from "react";
 import LogoutLink from "../components/LogoutLink";
 import NotificationsMenu from "../components/NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
-import { userInitials } from "../utils/userDisplay";
 import { api } from "../api/client";
 import HomeLink from "../components/HomeLink";
 import AdminAccountNav from "../components/AdminAccountNav";
+import Avatar from "../components/Avatar";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -324,9 +324,7 @@ export default function AdminReportsPage() {
                   onClick={() => toggleMenu("profile")}
                   className="flex items-center gap-2"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                    {userInitials(currentUser?.name)}
-                  </div>
+                  <Avatar name={currentUser?.name} avatarUrl={currentUser?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary" />
                   <span className="hidden text-sm font-medium text-gray-700 sm:block">
                     {currentUser?.name}
                   </span>

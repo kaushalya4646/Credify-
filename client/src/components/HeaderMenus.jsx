@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import LogoutLink from "./LogoutLink";
 import NotificationsMenu from "./NotificationsMenu";
 import { useAuth } from "../context/AuthContext";
-import { userInitials } from "../utils/userDisplay";
+import Avatar from "./Avatar";
 
 const PROFILE_PATHS = { CANDIDATE: "/candidate/profile", RECRUITER: "/recruiter/profile", ADMIN: "/admin/profile" };
 
@@ -57,9 +57,7 @@ export default function HeaderMenus() {
 
       <div className="relative">
         <button aria-label="Profile menu" onClick={() => toggle("profile")} className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary">
-            {userInitials(name)}
-          </div>
+          <Avatar name={name} avatarUrl={user?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary" />
           <span data-testid="header-user-name" className="hidden text-sm font-medium text-gray-700 sm:block">{name}</span>
           <svg viewBox="0 0 24 24" className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />

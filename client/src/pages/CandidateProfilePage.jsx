@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { api, LOGIN_NOTICE_KEY } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import HomeLink from "../components/HomeLink";
+import Avatar from "../components/Avatar";
 
 const navItems = [
   { label: "Dashboard", to: "/candidate/dashboard" },
@@ -30,10 +31,6 @@ function splitList(text) {
 // Links are free text; make sure they open as absolute URLs.
 function toHref(link) {
   return /^https?:\/\//i.test(link) ? link : `https://${link}`;
-}
-
-function initials(name = "") {
-  return name.split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase();
 }
 
 function formatDate(value) {
@@ -174,7 +171,7 @@ export default function CandidateProfilePage() {
 
   const displayName = me?.name || "";
   // Keep the signed-in user's name (used in every page header) in step with this profile.
-  const { updateUser } = useAuth();
+  const { user: currentUser, updateUser } = useAuth();
   const profileName = me?.name;
   useEffect(() => {
     if (profileName) updateUser({ name: profileName });
@@ -485,9 +482,7 @@ export default function CandidateProfilePage() {
                 onClick={() => toggleMenu("profile")}
                 className="flex items-center gap-2"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary">
-                  {initials(displayName)}
-                </div>
+                <Avatar name={displayName} avatarUrl={currentUser?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF1FF] text-xs font-semibold text-primary" />
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
                   {displayName}
                 </span>
@@ -548,9 +543,7 @@ export default function CandidateProfilePage() {
               <div className="rounded-xl border border-gray-200 bg-white p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-4">
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF] text-xl font-semibold text-primary">
-                      {initials(me.name)}
-                    </div>
+                    <Avatar name={me.name} avatarUrl={currentUser?.avatarUrl} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF] text-xl font-semibold text-primary" />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-xl font-bold text-gray-900">{me.name}</h2>

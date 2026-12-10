@@ -9,6 +9,7 @@ import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import TwoFactorToggle from "../components/TwoFactorToggle";
 import HomeLink from "../components/HomeLink";
 import AdminAccountNav from "../components/AdminAccountNav";
+import Avatar from "../components/Avatar";
 
 const navItems = [
   { label: "Dashboard", path: "/admin/dashboard" },
@@ -98,15 +99,6 @@ function Modal({ title, onClose, children }) {
 
 const ROLE_LABELS = { ADMIN: "Admin", RECRUITER: "Recruiter", CANDIDATE: "Candidate" };
 
-function initials(name) {
-  return (name || "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join("");
-}
-
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
@@ -188,7 +180,7 @@ export default function AdminProfilePage() {
 
   const displayName = profile?.name || "";
   // Keep the signed-in user's name (used in every page header) in step with this profile.
-  const { updateUser } = useAuth();
+  const { user: currentUser, updateUser } = useAuth();
   const profileName = profile?.name;
   useEffect(() => {
     if (profileName) updateUser({ name: profileName });
@@ -276,9 +268,7 @@ export default function AdminProfilePage() {
                 onClick={() => toggleMenu("profile")}
                 className="flex items-center gap-2"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  {initials(displayName)}
-                </div>
+                <Avatar name={displayName} avatarUrl={currentUser?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary" />
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
                   {displayName}
                 </span>
@@ -335,9 +325,7 @@ export default function AdminProfilePage() {
             <section aria-label="Profile" className="col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-semibold text-primary">
-                    {initials(profile.name)}
-                  </div>
+                  <Avatar name={profile.name} avatarUrl={currentUser?.avatarUrl} className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-semibold text-primary" />
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900">
                       {profile.name}

@@ -157,6 +157,7 @@ async function me(req, res) {
       name: user.name,
       role: user.role,
       theme: user.theme,
+      avatarUrl: user.avatarUrl,
     });
   } catch (err) {
     console.error(err);
@@ -359,6 +360,7 @@ function loginResponse(user, settings) {
       name: user.name,
       role: user.role,
       theme: user.theme, // applied app-wide as soon as they sign in
+      avatarUrl: user.avatarUrl, // the profile picture shown in every header
     },
   };
 }

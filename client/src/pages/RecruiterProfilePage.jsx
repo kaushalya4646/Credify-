@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
 import ChangePasswordFlow from "../components/ChangePasswordFlow";
 import HomeLink from "../components/HomeLink";
+import Avatar from "../components/Avatar";
 
 const navItems = [
   { label: "Dashboard", path: "/recruiter/dashboard" },
@@ -121,15 +122,6 @@ const FIELD_PLACEHOLDERS = {
 };
 const WIDE_FIELDS = ["experienceYears", "companyWebsite"];
 
-function initials(name) {
-  return (name || "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join("");
-}
-
 // Websites are stored as typed; add a scheme for the link if there isn't one.
 function websiteHref(url) {
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
@@ -224,7 +216,7 @@ export default function RecruiterProfilePage() {
 
   const displayName = data?.name || "";
   // Keep the signed-in user's name (used in every page header) in step with this profile.
-  const { updateUser } = useAuth();
+  const { user: currentUser, updateUser } = useAuth();
   const profileName = data?.name;
   useEffect(() => {
     if (profileName) updateUser({ name: profileName });
@@ -312,9 +304,7 @@ export default function RecruiterProfilePage() {
                 onClick={() => toggleMenu("profile")}
                 className="flex items-center gap-2"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary">
-                  {initials(displayName)}
-                </div>
+                <Avatar name={displayName} avatarUrl={currentUser?.avatarUrl} className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-primary" />
                 <span className="hidden text-sm font-medium text-gray-700 sm:block">
                   {displayName}
                 </span>
@@ -363,9 +353,7 @@ export default function RecruiterProfilePage() {
             <>
               <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-center justify-between">
                 <div className="flex items-center gap-5">
-                  <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary">
-                    {initials(data.name)}
-                  </div>
+                  <Avatar name={data.name} avatarUrl={currentUser?.avatarUrl} className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center text-2xl font-semibold text-primary" />
                   <div>
                     <h2 className="text-2xl font-semibold text-slate-900 mb-1">{data.name}</h2>
                     <p className="text-slate-500">{data.jobTitle || "Job title not added"}</p>
